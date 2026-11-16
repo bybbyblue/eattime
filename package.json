@@ -1,0 +1,18 @@
+{
+  "name": "smart-nutrition-sqlite-engine",
+  "version": "1.0.0",
+  "description": "Nutrition Recommendation Engine & Automated Data Quality Pipeline (SQLite + Node.js)",
+  "main": "src/nutritionEngine.js",
+  "scripts": {
+    "test": "node --test tests/nutritionEngine.test.js",
+    "etl": "node src/pipeline/ingestFoods.js"
+  },
+  "keywords": [
+    "data-engineering",
+    "data-quality",
+    "sqlite",
+    "sap-master-data",
+    "knapsack-algorithm",
+    "nutrition-engine"
+  ]
+}
