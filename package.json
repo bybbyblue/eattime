@@ -4,6 +4,8 @@
   "description": "Nutrition Recommendation Engine & Automated Data Quality Pipeline (SQLite + Node.js)",
   "main": "src/nutritionEngine.js",
   "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
     "test": "node --test tests/nutritionEngine.test.js",
     "etl": "node src/pipeline/ingestFoods.js"
   },

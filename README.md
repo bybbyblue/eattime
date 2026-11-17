@@ -47,13 +47,18 @@
 โปรเจกต์นี้พัฒนาด้วย **Node.js** โดยใช้โมดูลมาตรฐานในตัวอย่าง `node:sqlite` และ `node:test` (Zero External Dependencies — ไม่ต้องติดตั้งไลบรารีภายนอกเพิ่มเติม)
 
 ```text
-d:/project/
-├── package.json                  # กำหนดคำสั่งรันเทสต์ (npm test) และรันข้อมูลเข้า DB (npm run etl)
+d:/project/eateat/eateat/
+├── package.json                  # กำหนดคำสั่งรันเว็บ (npm start), รันเทสต์ (npm test) และรันข้อมูลเข้า DB (npm run etl)
 ├── README.md                     # เอกสารอธิบายที่มา สถาปัตยกรรม และวิธีใช้งานโปรเจกต์
+├── public/                       # ส่วนหน้าเว็บ (Frontend Web UI)
+│   ├── index.html                # หน้า Dashboard คำนวณงบแคลอรี บันทึกอาหาร และแนะนำเซ็ตอาหาร
+│   ├── styles.css                # สไตล์หน้าเว็บแบบ Responsive
+│   └── app.js                    # สคริปต์ฝั่งเบราว์เซอร์เชื่อมต่อกับ REST API
 ├── data/
 │   ├── seedFoods.json            # ข้อมูลอาหารต้นทาง (Staging / Raw JSON Input)
 │   └── nutrition.db              # ฐานข้อมูล SQLite ที่ถูกสร้างอัตโนมัติจากสคริปต์ ETL
 ├── src/
+│   ├── server.js                 # Built-in HTTP Web Server & REST API (พอร์ต 3000)
 │   ├── nutritionEngine.js        # ฟังก์ชันหลัก: คำนวณ BMI, TDEE, งบรายสัปดาห์, แนะนำเซ็ตอาหาร และตรวจ Atwater
 │   ├── db/
 │   │   ├── schema.sql            # โครงสร้างตาราง SQLite (Master Data, Quarantine Log, Daily Log, View)
@@ -84,14 +89,22 @@ d:/project/
 
 > **ความต้องการของระบบ:** Node.js เวอร์ชัน `22.5.0` ขึ้นไป (โปรเจกต์นี้พัฒนาและทดสอบบน Node.js `v24.19.0`)
 
-### 1. รันชุดทดสอบอัตโนมัติ (Automated Tests)
+### 1. รัน Web Application
+เปิดเซิร์ฟเวอร์หน้าเว็บและเชื่อมต่อฐานข้อมูล SQLite อัตโนมัติ:
+
+```bash
+npm start
+```
+จากนั้นเปิดเบราว์เซอร์ไปที่ `http://localhost:3000`
+
+### 2. รันชุดทดสอบอัตโนมัติ (Automated Tests)
 ทดสอบความถูกต้องของสูตรคำนวณ เงื่อนไขดักจับข้อผิดพลาด อัลกอริทึมจัดเซ็ตอาหาร และการทำงานของ SQLite ETL Pipeline ทั้ง 13 ข้อ:
 
 ```bash
 npm test
 ```
 
-### 2. รันสคริปต์ ETL นำเข้าข้อมูลอาหารสู่ SQLite
+### 3. รันสคริปต์ ETL นำเข้าข้อมูลอาหารสู่ SQLite
 อ่านข้อมูลจาก `data/seedFoods.json` ตรวจสอบตามสูตร Atwater และบันทึกลงฐานข้อมูล `data/nutrition.db`:
 
 ```bash

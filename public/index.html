@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EatEat Diary 🌸 สมุดบันทึกแคลอรี & แนะนำเมนูสุดคิวท์</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- แถบด้านบน + เมนูสลับหน้า + ปุ่มจัดการ Account -->
+  <header class="cute-header">
+    <div class="container header-inner">
+      <div class="brand-area">
+        <div class="logo-bubble">🌸</div>
+        <div>
+          <h1 class="brand-title">EatEat Diary</h1>
+          <p class="brand-sub">บันทึกการกิน • เกลี่ยแคลรายสัปดาห์ • จัดเซ็ตเมนูคู่ใจ</p>
+        </div>
+      </div>
+
+      <!-- เมนูนำทางแยกแต่ละฟังก์ชันคนละหน้า (หน้าหลัก = แดชบอร์ดวันนี้) -->
+      <nav class="main-nav">
+        <button type="button" class="nav-pill active" data-page="page-today">
+          🌸 แดชบอร์ดวันนี้
+        </button>
+        <button type="button" class="nav-pill" data-page="page-weekly">
+          📊 สรุปรายสัปดาห์ &amp; สารอาหาร
+        </button>
+        <button type="button" class="nav-pill" data-page="page-recommend">
+          🍱 เลือกดูเมนูแนะนำ
+        </button>
+        <button type="button" class="nav-pill" data-page="page-profile">
+          🍓 โปรไฟล์ &amp; คลังอาหาร
+        </button>
+      </nav>
+
+      <!-- Account ปัจจุบัน & ปุ่มสลับ/สร้าง Account -->
+      <div class="account-bar">
+        <button type="button" class="account-chip" id="openAccountModalBtn">
+          <span class="avatar-circle" id="currentAvatar">🐰</span>
+          <div class="account-meta">
+            <strong id="currentDisplayName">กำลังโหลด...</strong>
+            <small id="currentGoalBadge">โหมด: -</small>
+          </div>
+          <span class="switch-hint">สลับ/สร้าง ▾</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-wrapper">
+    <!-- ========================================================== -->
+    <!-- หน้า 1 (หน้าหลัก): 🌸 แดชบอร์ดของวันนี้ (Today's Dashboard) -->
+    <!-- ========================================================== -->
+    <section id="page-today" class="page-view active">
+      <div class="welcome-banner">
+        <div class="welcome-left">
+          <span class="welcome-tag">✨ หน้าหลัก • แดชบอร์ดวันนี้</span>
+          <h2 id="welcomeHeadline">สวัสดีค่ะ! มาดูเป้าหมายการกินของวันนี้กันนะ 🌸</h2>
+          <p id="rollingBudgetBannerText">กำลังคำนวณงบแคลอรีรายสัปดาห์...</p>
+        </div>
+        <div class="welcome-right">
+          <label for="dashboardDateInput" class="date-label">📅 วันที่บันทึก:</label>
+          <input type="date" id="dashboardDateInput" class="cute-date-input" />
+        </div>
+      </div>
+
+      <!-- การ์ดตัวเลขสำคัญของวันนี้: กินไปเท่าไร / วันนี้ขาดกี่แคล / เป้าวันนี้ -->
+      <div class="today-hero-grid">
+        <div class="hero-stat-card pink-card">
+          <div class="stat-icon">🍽️</div>
+          <div class="stat-info">
+            <span>วันนี้กินไปแล้ว</span>
+            <strong id="todayEatenCalBig">0 kcal</strong>
+            <small id="todayLoggedCountSub">จาก 0 รายการที่บันทึก</small>
+          </div>
+        </div>
+
+        <div class="hero-stat-card purple-card">
+          <div class="stat-icon">🎯</div>
+          <div class="stat-info">
+            <span id="todayGapTitle">วันนี้ยังขาดอีก</span>
+            <strong id="todayGapCalBig">0 kcal</strong>
+            <small id="todayGapProteinSub">โปรตีนยังขาดอีก 0 g</small>
+          </div>
+        </div>
+
+        <div class="hero-stat-card lavender-card">
+          <div class="stat-icon">🌷</div>
+          <div class="stat-info">
+            <span>งบแคลอรีเป้าหมายวันนี้</span>
+            <strong id="todayTargetCalBig">0 kcal</strong>
+            <small id="todayBaseVsAdjustedSub">TDEE พื้นฐาน: - kcal</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col-layout">
+        <!-- ฝั่งซ้าย: หลอดสารอาหารวันนี้ + บันทึกมื้ออาหาร -->
+        <div class="col-stack">
+          <div class="cute-card">
+            <div class="card-title-row">
+              <h3>💖 ความคืบหน้าสารอาหารวันนี้</h3>
+              <span class="cute-badge" id="todayBmiBadge">BMI -</span>
+            </div>
+
+            <div class="macro-progress-list">
+              <!-- แคลอรี -->
+              <div class="macro-bar-item">
+                <div class="macro-bar-label">
+                  <span>🔥 <strong>พลังงานรวม (Calories)</strong></span>
+                  <span>กินแล้ว <strong id="barCalEaten">0</strong> / <span id="barCalTarget">0</span> kcal (<em id="barCalGapText">ขาด 0 kcal</em>)</span>
+                </div>
+                <div class="cute-track">
+                  <div class="cute-fill fill-pink" id="barCalFill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- โปรตีน -->
+              <div class="macro-bar-item">
+                <div class="macro-bar-label">
+                  <span>🥚 <strong>โปรตีน (Protein)</strong></span>
+                  <span>กินแล้ว <strong id="barProEaten">0</strong> / <span id="barProTarget">0</span> g (<em id="barProGapText">ขาด 0 g</em>)</span>
+                </div>
+                <div class="cute-track">
+                  <div class="cute-fill fill-purple" id="barProFill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- คาร์โบไฮเดรต -->
+              <div class="macro-bar-item">
+                <div class="macro-bar-label">
+                  <span>🍞 <strong>คาร์โบไฮเดรต (Carbs)</strong></span>
+                  <span>กินแล้ว <strong id="barCarbEaten">0</strong> / <span id="barCarbTarget">0</span> g (<em id="barCarbGapText">ขาด 0 g</em>)</span>
+                </div>
+                <div class="cute-track">
+                  <div class="cute-fill fill-peach" id="barCarbFill" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- ไขมัน -->
+              <div class="macro-bar-item">
+                <div class="macro-bar-label">
+                  <span>🥜 <strong>ไขมันดี (Fat)</strong></span>
+                  <span>กินแล้ว <strong id="barFatEaten">0</strong> / <span id="barFatTarget">0</span> g (<em id="barFatGapText">ขาด 0 g</em>)</span>
+                </div>
+                <div class="cute-track">
+                  <div class="cute-fill fill-mint" id="barFatFill" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- บันทึกอาหารที่กินในวันนี้ -->
+          <div class="cute-card">
+            <div class="card-title-row">
+              <h3>📝 บันทึกมื้ออาหารของวันนี้</h3>
+              <span class="sub-hint">เลือกเมนูที่ทานแล้วเพื่อหักลบแคลอรีอัตโนมัติ</span>
+            </div>
+
+            <form id="quickLogForm" class="quick-log-bar">
+              <div class="input-group grow">
+                <label for="quickFoodSelect">เลือกเมนูอาหาร</label>
+                <select id="quickFoodSelect" required></select>
+              </div>
+              <div class="input-group servings-box">
+                <label for="quickServingsInput">จำนวน</label>
+                <input type="number" id="quickServingsInput" value="1" min="0.5" max="10" step="0.5" required />
+              </div>
+              <button type="submit" class="btn-cute btn-pink">+ บันทึกการกิน</button>
+            </form>
+
+            <div class="table-wrap">
+              <table class="cute-table">
+                <thead>
+                  <tr>
+                    <th>รายการที่กินวันนี้</th>
+                    <th>จำนวน</th>
+                    <th>แคลอรี</th>
+                    <th>P / C / F</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="todayLogsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ฝั่งขวา: ไฮไลท์เมนูแนะนำปิดยอดวันนี้ + ปุ่มลัดไปหน้าเมนูแนะนำ & รายสัปดาห์ -->
+        <div class="col-stack">
+          <div class="cute-card highlight-pastel-card">
+            <div class="card-title-row">
+              <div>
+                <h3>🍱 เซ็ตเมนูแนะนำเพื่อปิดยอดวันนี้</h3>
+                <p class="sub-hint">คำนวณจากแคลอรีและโปรตีนที่คุณยังขาดอยู่ในวันนี้พอดี</p>
+              </div>
+              <button type="button" class="btn-cute btn-purple-soft" onclick="switchPage('page-recommend')">
+                ดูเมนูแนะนำทั้งหมด ➜
+              </button>
+            </div>
+
+            <div id="todayQuickRecommendBox" class="quick-rec-box"></div>
+          </div>
+
+          <div class="cute-card">
+            <div class="card-title-row">
+              <div>
+                <h3>💡 สรุปคำแนะนำสารอาหารรายสัปดาห์</h3>
+                <p class="sub-hint">วิเคราะห์จากประวัติการกินในสัปดาห์นี้ของคุณ</p>
+              </div>
+              <button type="button" class="btn-cute btn-outline-cute" onclick="switchPage('page-weekly')">
+                ดูกราฟรายสัปดาห์ ➜
+              </button>
+            </div>
+
+            <div id="todayQuickNutrientTips" class="mini-tips-stack"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- หน้า 2: 📊 สรุปรายสัปดาห์ & วิเคราะห์ว่าควรทานสารอาหารอะไรเพิ่ม -->
+    <!-- ========================================================== -->
+    <section id="page-weekly" class="page-view">
+      <div class="page-header-box">
+        <div>
+          <span class="welcome-tag">📊 Weekly Analytics &amp; Nutrient Guide</span>
+          <h2>แดชบอร์ดสรุปการกินรายสัปดาห์ &amp; สารอาหารที่ควรทานเพิ่ม</h2>
+          <p>ติดตามว่าแต่ละวันกินไปเท่าไร ระบบเกลี่ยงบแคลอรีอย่างไร และสัปดาห์นี้ควรเติมสารอาหารกลุ่มไหน</p>
+        </div>
+        <button type="button" class="btn-cute btn-pink" onclick="switchPage('page-recommend')">
+          🍱 กดเลือกดูเมนูแนะนำ
+        </button>
+      </div>
+
+      <!-- สรุปค่าเฉลี่ยรายสัปดาห์ 4 การ์ด -->
+      <div class="weekly-summary-cards">
+        <div class="mini-stat-card">
+          <span>แคลอรีเฉลี่ยต่อวัน (สัปดาห์นี้)</span>
+          <strong id="wkAvgCal">0 kcal</strong>
+          <small id="wkTargetCalSub">เป้าหมาย: 0 kcal/วัน</small>
+        </div>
+        <div class="mini-stat-card">
+          <span>โปรตีนเฉลี่ยต่อวัน</span>
+          <strong id="wkAvgPro">0 g</strong>
+          <small id="wkTargetProSub">เป้าหมาย: 0 g/วัน</small>
+        </div>
+        <div class="mini-stat-card">
+          <span>คาร์โบไฮเดรตเฉลี่ยต่อวัน</span>
+          <strong id="wkAvgCarb">0 g</strong>
+          <small id="wkTargetCarbSub">เป้าหมาย: 0 g/วัน</small>
+        </div>
+        <div class="mini-stat-card">
+          <span>ไขมันดีเฉลี่ยต่อวัน</span>
+          <strong id="wkAvgFat">0 g</strong>
+          <small id="wkTargetFatSub">เป้าหมาย: 0 g/วัน</small>
+        </div>
+      </div>
+
+      <div class="two-col-layout">
+        <!-- กราฟแท่ง 7 วันย้อนหลัง -->
+        <div class="cute-card">
+          <div class="card-title-row">
+            <div>
+              <h3>📅 บันทึกพลังงานแต่ละวันในรอบ 7 วัน</h3>
+              <p class="sub-hint">คลิกที่แท่งของวันใดก็ได้เพื่อเปิดดูหรือเพิ่มรายการอาหารของวันนั้น</p>
+            </div>
+            <span class="cute-badge" id="weeklyRollingNoteBadge">ปกติ</span>
+          </div>
+
+          <div id="weeklyBarChart" class="weekly-chart-box"></div>
+
+          <div class="table-wrap" style="margin-top: 16px;">
+            <table class="cute-table">
+              <thead>
+                <tr>
+                  <th>วันที่</th>
+                  <th>พลังงานที่กิน</th>
+                  <th>ส่วนต่างจากเป้า</th>
+                  <th>โปรตีน / คาร์บ / ไขมัน</th>
+                </tr>
+              </thead>
+              <tbody id="weeklyTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- การ์ดวิเคราะห์ว่าควรทานสารอาหารอะไรเพิ่มเติม -->
+        <div class="cute-card">
+          <div class="card-title-row">
+            <div>
+              <h3>🥗 สัปดาห์นี้ควรทานสารอาหารอะไรเพิ่มเติม?</h3>
+              <p class="sub-hint">ระบบเปรียบเทียบค่าเฉลี่ยที่คุณกินจริงกับสัดส่วนสารอาหารเป้าหมาย (Macros)</p>
+            </div>
+          </div>
+
+          <div id="weeklyNutrientAdviceList" class="advice-cards-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- หน้า 3: 🍱 เลือกดูเมนูแนะนำ (Smart Menu Recommendations) -->
+    <!-- ========================================================== -->
+    <section id="page-recommend" class="page-view">
+      <div class="page-header-box">
+        <div>
+          <span class="welcome-tag">🍱 Smart Combo &amp; Food Finder</span>
+          <h2>เลือกดูเมนูแนะนำสำหรับเติมเต็มแคลอรีและสารอาหารวันนี้</h2>
+          <p id="recPageGapSummary">วันนี้คุณยังขาดอีก 0 kcal • โปรตีน 0 g</p>
+        </div>
+
+        <div class="filter-row">
+          <label for="recMaxItemsSelect">จัดเซ็ตสูงสุด:</label>
+          <select id="recMaxItemsSelect" class="cute-select">
+            <option value="1">1 ชิ้น (มื้อเบาๆ)</option>
+            <option value="2">2 ชิ้น (จับคู่กำลังดี)</option>
+            <option value="3" selected>3 ชิ้น (อิ่มครบจบในมื้อเดียว)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- เซ็ตจับคู่อัจฉริยะ Subset Knapsack -->
+      <div class="cute-card" style="margin-bottom: 22px;">
+        <div class="card-title-row">
+          <div>
+            <h3>✨ เซ็ตจับคู่เมนูแนะนำอัตโนมัติ (Subset Knapsack)</h3>
+            <p class="sub-hint">คัดเลือกเมนูจาก 7-Eleven และหอพักที่ไม่ซ้ำประเภทกัน (Mutex Group) เพื่อให้ตรงกับแคลอรีและโปรตีนที่ขาดมากที่สุด</p>
+          </div>
+        </div>
+        <div id="fullRecommendationsGrid" class="combo-cards-grid"></div>
+      </div>
+
+      <!-- เลือกดูเมนูเดี่ยวแยกตามสารอาหารที่ต้องการเสริม -->
+      <div class="cute-card">
+        <div class="card-title-row">
+          <div>
+            <h3>🛒 เลือกดูเมนูเดี่ยวตามสารอาหารที่อยากเติม</h3>
+            <p class="sub-hint">กดปุ่มกรองตามสารอาหารที่ขาด แล้วกด "+ บันทึกกินเมนูนี้" ได้เลย</p>
+          </div>
+          <div class="nutrient-filter-pills">
+            <button type="button" class="filter-pill active" data-filter="all">ทั้งหมด</button>
+            <button type="button" class="filter-pill" data-filter="high_protein">🥚 โปรตีนสูง (≥14g)</button>
+            <button type="button" class="filter-pill" data-filter="high_carb">🍞 เติมคาร์บ/พลังงาน</button>
+            <button type="button" class="filter-pill" data-filter="healthy_fat">🥜 ไขมันดี/แคลแน่น</button>
+          </div>
+        </div>
+
+        <div id="catalogByNutrientGrid" class="food-cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================== -->
+    <!-- หน้า 4: 🍓 โปรไฟล์ Account & คลังอาหาร (Profile & Catalog) -->
+    <!-- ========================================================== -->
+    <section id="page-profile" class="page-view">
+      <div class="two-col-layout">
+        <!-- ตั้งค่าโปรไฟล์ของ Account ปัจจุบัน -->
+        <div class="cute-card">
+          <div class="card-title-row">
+            <div>
+              <h3>🍓 ข้อมูลส่วนตัว &amp; เป้าหมายของ Account</h3>
+              <p class="sub-hint">ปรับน้ำหนัก ส่วนสูง หรือเปลี่ยนโหมดเป้าหมายได้ตลอดเวลา</p>
+            </div>
+          </div>
+
+          <form id="updateProfileForm" class="cute-form-grid">
+            <div class="input-group">
+              <label for="profDisplayName">ชื่อเล่นที่แสดง</label>
+              <input type="text" id="profDisplayName" required />
+            </div>
+
+            <div class="input-group">
+              <label for="profAvatar">อิโมจิประจำตัว</label>
+              <select id="profAvatar">
+                <option value="🐰">🐰 น้องต่ายชมพู</option>
+                <option value="🌸">🌸 ดอกซากุระ</option>
+                <option value="🍓">🍓 สตรอว์เบอร์รี</option>
+                <option value="🐱">🐱 น้องเหมียว</option>
+                <option value="🧸">🧸 น้องหมีพาสเทล</option>
+                <option value="🍑">🍑 พีชหวานๆ</option>
+              </select>
+            </div>
+
+            <div class="input-group">
+              <label for="profGender">เพศ</label>
+              <select id="profGender">
+                <option value="female">หญิง (Female)</option>
+                <option value="male">ชาย (Male)</option>
+              </select>
+            </div>
+
+            <div class="input-group">
+              <label for="profAge">อายุ (18–120 ปี)</label>
+              <input type="number" id="profAge" min="18" max="120" required />
+            </div>
+
+            <div class="input-group">
+              <label for="profWeight">น้ำหนัก (kg)</label>
+              <input type="number" id="profWeight" min="25" max="250" step="0.5" required />
+            </div>
+
+            <div class="input-group">
+              <label for="profHeight">ส่วนสูง (cm)</label>
+              <input type="number" id="profHeight" min="120" max="230" step="0.5" required />
+            </div>
+
+            <div class="input-group full-span">
+              <label for="profActivity">ระดับกิจกรรมในชีวิตประจำวัน</label>
+              <select id="profActivity">
+                <option value="sedentary">นั่งทำงานเป็นหลัก / ไม่ออกกำลังกาย (x1.2)</option>
+                <option value="light">ออกกำลังกายเบาๆ 1–3 วัน/สัปดาห์ (x1.375)</option>
+                <option value="moderate">ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์ (x1.55)</option>
+                <option value="active">ออกกำลังกายหนัก 6–7 วัน/สัปดาห์ (x1.725)</option>
+                <option value="very_active">นักกีฬา / ใช้พลังงานสูงมาก (x1.9)</option>
+              </select>
+            </div>
+
+            <div class="input-group full-span">
+              <label for="profGoal">โหมดเป้าหมาย (Goal)</label>
+              <select id="profGoal">
+                <option value="bulk">Bulk — เพิ่มน้ำหนัก / เพิ่มกล้ามเนื้อ (+400 kcal)</option>
+                <option value="maintain">Maintain — รักษาน้ำหนักสมส่วน</option>
+                <option value="light_cut">Light Cut — ลีนไขมันแบบค่อยเป็นค่อยไป (-250 kcal)</option>
+                <option value="cut">Cut — ลดไขมัน (-500 kcal พร้อม Safety Floor)</option>
+              </select>
+            </div>
+
+            <div class="full-span">
+              <button type="submit" class="btn-cute btn-pink full-width">💾 บันทึกการเปลี่ยนแปลงโปรไฟล์</button>
+            </div>
+          </form>
+          <div id="profileSavedNotice" class="cute-notice hidden"></div>
+        </div>
+
+        <!-- เพิ่มเมนูใหม่เข้าคลังอาหาร + Atwater Check -->
+        <div class="cute-card">
+          <div class="card-title-row">
+            <div>
+              <h3>🧁 เพิ่มเมนูใหม่เข้าคลังอาหาร (Atwater Gate)</h3>
+              <p class="sub-hint">ระบบตรวจสอบฉลาก 4×โปรตีน + 4×คาร์บ + 9×ไขมัน อัตโนมัติก่อนเข้าคลัง</p>
+            </div>
+          </div>
+
+          <form id="addFoodForm" class="cute-form-grid">
+            <div class="input-group full-span">
+              <label for="newFoodName">ชื่อเมนูอาหาร</label>
+              <input type="text" id="newFoodName" placeholder="เช่น นมสตรอว์เบอร์รีโปรตีนสูง 300ml" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodGroup">รหัสกลุ่ม (Mutex Group)</label>
+              <input type="text" id="newFoodGroup" placeholder="เช่น high_protein_milk" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodUnit">หน่วยบริโภค</label>
+              <input type="text" id="newFoodUnit" value="1 ชิ้น/ขวด" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodCal">พลังงานบนฉลาก (kcal)</label>
+              <input type="number" id="newFoodCal" value="180" min="0" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodPro">โปรตีน (g)</label>
+              <input type="number" id="newFoodPro" value="15" min="0" step="0.5" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodCarb">คาร์โบไฮเดรต (g)</label>
+              <input type="number" id="newFoodCarb" value="18" min="0" step="0.5" required />
+            </div>
+            <div class="input-group">
+              <label for="newFoodFat">ไขมัน (g)</label>
+              <input type="number" id="newFoodFat" value="5" min="0" step="0.5" required />
+            </div>
+
+            <div class="full-span cute-atwater-box" id="atwaterPreviewBox">
+              กำลังคำนวณความสอดคล้องของฉลาก...
+            </div>
+
+            <div class="full-span">
+              <button type="submit" class="btn-cute btn-purple-soft full-width">+ ตรวจสอบและเพิ่มเข้าคลังอาหาร</button>
+            </div>
+          </form>
+          <div id="addFoodNotice" class="cute-notice hidden"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================== -->
+  <!-- Modal สำหรับสร้าง Account ใหม่ หรือสลับบัญชีผู้ใช้ -->
+  <!-- ========================================================== -->
+  <div id="accountModalBackdrop" class="modal-backdrop hidden">
+    <div class="cute-modal">
+      <div class="modal-header">
+        <h3>🐰 จัดการบัญชีผู้ใช้งาน (Account)</h3>
+        <button type="button" class="close-btn" id="closeAccountModalBtn">✕</button>
+      </div>
+
+      <!-- สลับบัญชีที่มีอยู่แล้ว -->
+      <div class="modal-section">
+        <h4>เลือกบัญชีที่มีอยู่ในระบบ</h4>
+        <div id="accountSwitchList" class="account-list-grid"></div>
+      </div>
+
+      <div class="cute-divider"><span>หรือสร้าง Account ใหม่</span></div>
+
+      <!-- ฟอร์มสมัคร Account ใหม่ -->
+      <form id="registerAccountForm" class="cute-form-grid">
+        <div class="input-group">
+          <label for="regUsername">ชื่อผู้ใช้ (Username ภาษาอังกฤษ)</label>
+          <input type="text" id="regUsername" placeholder="เช่น minnie" required />
+        </div>
+        <div class="input-group">
+          <label for="regDisplayName">ชื่อเล่นที่แสดง</label>
+          <input type="text" id="regDisplayName" placeholder="เช่น น้องมินนี่" required />
+        </div>
+        <div class="input-group">
+          <label for="regAvatar">เลือกอิโมจิประจำตัว</label>
+          <select id="regAvatar">
+            <option value="🌸">🌸 ดอกซากุระ</option>
+            <option value="🐰">🐰 น้องต่าย</option>
+            <option value="🍓">🍓 สตรอว์เบอร์รี</option>
+            <option value="🐱">🐱 น้องเหมียว</option>
+            <option value="🧸">🧸 น้องหมี</option>
+            <option value="🍑">🍑 พีช</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="regGender">เพศ</label>
+          <select id="regGender">
+            <option value="female">หญิง (Female)</option>
+            <option value="male">ชาย (Male)</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="regAge">อายุ (18–120 ปี)</label>
+          <input type="number" id="regAge" value="21" min="18" max="120" required />
+        </div>
+        <div class="input-group">
+          <label for="regWeight">น้ำหนัก (kg)</label>
+          <input type="number" id="regWeight" value="49" min="25" max="250" step="0.5" required />
+        </div>
+        <div class="input-group">
+          <label for="regHeight">ส่วนสูง (cm)</label>
+          <input type="number" id="regHeight" value="162" min="120" max="230" step="0.5" required />
+        </div>
+        <div class="input-group">
+          <label for="regGoal">เป้าหมาย</label>
+          <select id="regGoal">
+            <option value="bulk">เพิ่มน้ำหนัก (Bulk)</option>
+            <option value="maintain">รักษาน้ำหนัก (Maintain)</option>
+            <option value="light_cut">ลดไขมันเบาๆ (Light Cut)</option>
+            <option value="cut">ลดไขมัน (Cut)</option>
+          </select>
+        </div>
+        <div class="input-group full-span">
+          <label for="regActivity">ระดับกิจกรรม</label>
+          <select id="regActivity">
+            <option value="sedentary">นั่งทำงานเป็นหลัก (x1.2)</option>
+            <option value="light">ออกกำลังกายเบาๆ 1–3 วัน/สัปดาห์ (x1.375)</option>
+            <option value="moderate" selected>ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์ (x1.55)</option>
+            <option value="active">ออกกำลังกายหนัก 6–7 วัน/สัปดาห์ (x1.725)</option>
+          </select>
+        </div>
+
+        <div class="full-span">
+          <button type="submit" class="btn-cute btn-pink full-width">✨ สร้าง Account ใหม่ &amp; เริ่มใช้งานทันที</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast แจ้งเตือนน่ารักๆ -->
+  <div id="cuteToast" class="cute-toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

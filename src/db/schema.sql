@@ -45,7 +45,23 @@ CREATE TABLE IF NOT EXISTS food_quarantine_log (
     logged_at TEXT DEFAULT (datetime('now'))
 );
 
--- 4. ตาราง Transaction Data: บันทึกการบริโภครายวัน (สำหรับคำนวณ Weekly Rolling Budget)
+-- 4. ตาราง Master Data ผู้ใช้งาน: เก็บข้อมูล Account และเป้าหมายโภชนาการของแต่ละคน
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    avatar_emoji TEXT DEFAULT '🐰',
+    gender TEXT NOT NULL DEFAULT 'female' CHECK (gender IN ('male', 'female')),
+    age INTEGER NOT NULL DEFAULT 21,
+    weight_kg REAL NOT NULL DEFAULT 50.0,
+    height_cm REAL NOT NULL DEFAULT 162.0,
+    activity_level TEXT NOT NULL DEFAULT 'moderate',
+    goal TEXT NOT NULL DEFAULT 'bulk',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- 5. ตาราง Transaction Data: บันทึกการบริโภครายวัน (สำหรับคำนวณ Weekly Rolling Budget)
 CREATE TABLE IF NOT EXISTS daily_nutrition_logs (
     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
