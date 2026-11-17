@@ -32,9 +32,9 @@ function initDatabase(dbPath = DEFAULT_DB_PATH) {
  */
 function getActiveFoodPool(db, { onlyVerified = false } = {}) {
   const query = onlyVerified
-    ? `SELECT food_id, group_id, name, category, serving_unit, calories, protein, carbs, fat, verified
+    ? `SELECT food_id, group_id, name, category, serving_unit, calories, protein, carbs, fat, veggie_g, verified
        FROM food_master WHERE verified = 1 ORDER BY food_id ASC`
-    : `SELECT food_id, group_id, name, category, serving_unit, calories, protein, carbs, fat, verified
+    : `SELECT food_id, group_id, name, category, serving_unit, calories, protein, carbs, fat, veggie_g, verified
        FROM food_master ORDER BY food_id ASC`;
 
   return db.prepare(query).all();

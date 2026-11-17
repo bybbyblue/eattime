@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS food_master (
     protein REAL NOT NULL CHECK (protein >= 0),
     carbs REAL NOT NULL CHECK (carbs >= 0),
     fat REAL NOT NULL CHECK (fat >= 0),
+    veggie_g REAL NOT NULL DEFAULT 0 CHECK (veggie_g >= 0),
     atwater_calories REAL NOT NULL,
     atwater_diff REAL NOT NULL,
     tags_json TEXT DEFAULT '[]',
@@ -45,10 +46,11 @@ CREATE TABLE IF NOT EXISTS food_quarantine_log (
     logged_at TEXT DEFAULT (datetime('now'))
 );
 
--- 4. ตาราง Master Data ผู้ใช้งาน: เก็บข้อมูล Account และเป้าหมายโภชนาการของแต่ละคน
+-- 4. ตาราง Master Data ผู้ใช้งาน: เก็บข้อมูล Account (1 เบอร์โทรศัพท์ต่อ 1 แอคเคาท์ + รหัสผ่าน)
 CREATE TABLE IF NOT EXISTS users (
     user_id TEXT PRIMARY KEY,
-    username TEXT NOT NULL UNIQUE,
+    phone TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
     display_name TEXT NOT NULL,
     avatar_emoji TEXT DEFAULT '🐰',
     gender TEXT NOT NULL DEFAULT 'female' CHECK (gender IN ('male', 'female')),

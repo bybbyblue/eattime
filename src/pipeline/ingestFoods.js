@@ -24,10 +24,10 @@ function ingestFoodItems(db, foodItems) {
   const upsertMasterStmt = db.prepare(`
     INSERT INTO food_master (
       food_id, group_id, name, category, serving_unit,
-      calories, protein, carbs, fat,
+      calories, protein, carbs, fat, veggie_g,
       atwater_calories, atwater_diff,
       tags_json, source_note, verified, checked_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(food_id) DO UPDATE SET
       group_id = excluded.group_id,
       name = excluded.name,
@@ -37,6 +37,7 @@ function ingestFoodItems(db, foodItems) {
       protein = excluded.protein,
       carbs = excluded.carbs,
       fat = excluded.fat,
+      veggie_g = excluded.veggie_g,
       atwater_calories = excluded.atwater_calories,
       atwater_diff = excluded.atwater_diff,
       tags_json = excluded.tags_json,
@@ -76,6 +77,7 @@ function ingestFoodItems(db, foodItems) {
         item.protein,
         item.carbs,
         item.fat,
+        Number(item.veggie_g) || 0,
         validation.atwaterCalories,
         validation.diff,
         JSON.stringify(item.tags || []),

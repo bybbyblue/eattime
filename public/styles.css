@@ -1,58 +1,331 @@
+/* ==========================================================================
+   public/styles.css
+   สไตล์ชีตหลักของเว็บแอปพลิเคชัน EatEat Diary (Minimal Milky Pastel Theme)
+   --------------------------------------------------------------------------
+   แนวคิดการออกแบบ (Design Concept):
+   1. พื้นหลังหน้าเว็บหลักเป็นสีขาวสะอาด (#FFFFFF) เพื่อความโปร่งสบายตาแบบ Minimal
+   2. ภายในกรอบการ์ดใช้โทนสีพาสเทลนมๆ (Milky Pastel) ที่ต่อยอดจากพาเลตต์หลัก:
+      - #FFCED8 (Soft Rose Pink - ชมพูพาสเทล)
+      - #FFDDDD (Blush Pink - ชมพูบลัชอ่อน)
+      - #FFF4DE (Vanilla Cream - ครีมวานิลลา)
+      - #FFE8C4 (Apricot Peach - พีชพาสเทล)
+   3. เส้นกรอบ (Borders) ใช้สีพาสเทลที่เข้มขึ้นเล็กน้อยเพื่อให้เห็นขอบชัดเจนแต่ไม่ดูทึบหรือหม่น
+   4. ย่อสัดส่วนหน้าจอลง 15% (zoom: 0.85) เพื่อให้แสดงผลพอดีกับหน้าจอคอมพิวเตอร์
+   ========================================================================== */
+
 :root {
-  --bg-main: #fff7fb;
-  --bg-gradient: linear-gradient(155deg, #fff5f9 0%, #f8f2ff 50%, #fff8fb 100%);
-  --card-bg: #ffffff;
-  --card-soft: #fdf7fb;
-  --border-pastel: #f5d8e8;
-  --border-purple: #e6d7fa;
-  --text-dark: #4a2e45;
-  --text-muted: #8e6f88;
-  --pink-main: #f472b6;
-  --pink-deep: #ec4899;
-  --pink-light: #fce7f3;
-  --purple-main: #a78bfa;
-  --purple-deep: #8b5cf6;
-  --purple-light: #f3e8ff;
-  --peach-light: #ffedd5;
-  --mint-light: #d1fae5;
-  --mint-deep: #059669;
-  --radius-lg: 22px;
-  --radius-md: 16px;
+  /* --- พาเลตต์สีหลักที่กำหนด (Core Pastel Palette) --- */
+  --tone-rose: #FFCED8;     /* สีชมพูโรสพาสเทล สำหรับปุ่มหลัก แถบเมนูที่เลือก และไฮไลท์ */
+  --tone-blush: #FFDDDD;    /* สีชมพูบลัชอ่อน สำหรับป้ายกำกับและการ์ดรอง */
+  --tone-cream: #FFF4DE;    /* สีครีมวานิลลา สำหรับพื้นหลังการ์ดใหญ่และแถบด้านบน */
+  --tone-peach: #FFE8C4;    /* สีพีชพาสเทล สำหรับปุ่มรอง แท่งกราฟ และหัวตาราง */
+
+  /* --- สีพื้นหลังพาสเทลแบบนุ่มนวล (Milky Pastel Card Fills) ---
+     ช่วยให้พื้นหลังในกรอบมีสีสันพาสเทลละมุนตา ไม่ฉูดฉาดและไม่ขาวซีด */
+  --pastel-rose-fill: #FFE5EB;   /* พื้นหลังการ์ดโทนชมพูโรสพาสเทล */
+  --pastel-blush-fill: #FFEEEE;  /* พื้นหลังการ์ดโทนชมพูบลัชพาสเทล */
+  --pastel-cream-fill: #FFF8EA;  /* พื้นหลังการ์ดหลักโทนครีมนม */
+  --pastel-peach-fill: #FFF0D9;  /* พื้นหลังการ์ดโทนพีชพาสเทล */
+  --pastel-mint-fill: #EBF8F0;   /* พื้นหลังการ์ดหมวดผักและใยอาหาร (Pastel Mint) */
+
+  /* --- สีหลอดความคืบหน้าและแท่งกราฟพาสเทล (Pastel Progress & Chart Bars) --- */
+  --pastel-bar-rose: #F7A3B5;    /* สีหลอดแคลอรีและแท่งกราฟที่เลือก (ชมพูพาสเทล) */
+  --pastel-bar-blush: #F8B7C4;   /* สีหลอดโปรตีน (ชมพูพีชพาสเทล) */
+  --pastel-bar-apricot: #F9C793; /* สีหลอดคาร์โบไฮเดรต (ส้มแอปริคอตพาสเทล) */
+  --pastel-bar-peach: #F6B982;   /* สีหลอดไขมันดี (พีชพาสเทล) */
+  --pastel-bar-mint: #8AD1AB;    /* สีหลอดผักและใยอาหาร (เขียวมิ้นต์พาสเทล) */
+
+  /* --- สีเส้นกรอบพาสเทล (Pastel Borders) ---
+     ปรับให้เป็นโทนสีเดียวกับการ์ดแต่เข้มขึ้นเล็กน้อย เพื่อให้เห็นกรอบชัดเจนแต่ยังดูพาสเทล */
+  --border-pastel-main: #E6B8C2;  /* กรอบมาตรฐานโทนชมพูพาสเทล */
+  --border-pastel-rose: #DF9FAD;  /* กรอบสำหรับการ์ดโทนชมพู (#FFCED8 / #FFDDDD) */
+  --border-pastel-peach: #E2BE93; /* กรอบสำหรับการ์ดโทนครีม/พีช (#FFF4DE / #FFE8C4) */
+  --border-pastel-mint: #9CD1B4;  /* กรอบสำหรับการ์ดหมวดผักและใยอาหาร */
+
+  /* --- สีตัวอักษร (Typography Colors) --- */
+  --bg-white: #ffffff;
+  --text-primary: #4A353B;        /* สีน้ำตาลอมชมพูเข้มละมุน (แทนสีดำสนิทเพื่อให้ดูซอฟต์แบบพาสเทล) */
+  --text-secondary: #7D636A;      /* สีตัวอักษรรอง */
+  --text-muted: #A38B92;          /* สีคำอธิบายย่อย */
+  --accent-rose-text: #B54861;    /* สีเน้นข้อความโทนชมพูเข้ม */
+  --veggie-green: #3B825B;        /* สีข้อความหมวดผัก */
+
+  /* --- ขนาดความโค้งมนและเงา (Border Radius & Minimal Shadows) --- */
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
   --radius-pill: 999px;
-  --shadow-cute: 0 8px 28px rgba(236, 72, 153, 0.08);
+  --shadow-minimal: 0 4px 16px rgba(223, 159, 173, 0.12);
 }
 
+/* รีเซ็ต Margin และ Padding พื้นฐานของทุก Element */
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-body {
-  font-family: "Prompt", "Sarabun", "Inter", system-ui, -apple-system, sans-serif;
-  background: var(--bg-gradient);
-  color: var(--text-dark);
-  min-height: 100vh;
-  line-height: 1.55;
-  padding-bottom: 60px;
+/* ย่อขนาดการแสดงผลทั้งหน้าเว็บลง 15% (เหลือ 85%) ตามความต้องการของผู้ใช้ */
+html {
+  zoom: 0.85;
 }
 
+/* ตั้งค่าพื้นหลังหลักของหน้าเว็บเป็นสีขาวสะอาด (#FFFFFF) */
+body {
+  font-family: "Prompt", "Sarabun", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+  min-height: 100vh;
+  line-height: 1.55;
+  padding-bottom: 56px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* คอนเทนเนอร์จำกัดความกว้างสูงสุดของเนื้อหาให้อยู่กึ่งกลางหน้าจอ */
 .container {
-  max-width: 1280px;
+  max-width: 1160px;
   margin: 0 auto;
   padding: 0 20px;
 }
 
-/* Header & Navigation */
+/* ==========================================================================
+   1. หน้าเข้าสู่ระบบและสมัครสมาชิก (Auth Screen: Login / Sign Up Gate)
+   แสดงเป็นหน้าแรกสุดเมื่อเปิดเข้าเว็บ
+   ========================================================================== */
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  background-color: var(--bg-white);
+}
+
+/* การ์ดกรอบหน้า Login / Sign Up ใช้พื้นหลังครีมพาสเทลอ่อน */
+.auth-card {
+  background: var(--pastel-cream-fill);
+  border: 1.5px solid var(--border-pastel-peach);
+  border-radius: 20px;
+  max-width: 480px;
+  width: 100%;
+  padding: 36px 32px;
+  box-shadow: var(--shadow-minimal);
+}
+
+.auth-brand {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+/* โลโก้ด้านบนของหน้า Login */
+.auth-logo {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 12px;
+  border-radius: 15px;
+  background: var(--tone-rose);
+  border: 1.5px solid var(--border-pastel-rose);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+}
+
+.auth-brand h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.auth-brand p {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* แถบสลับแท็บระหว่าง เข้าสู่ระบบ (Log In) กับ สร้างแอคเคาท์ใหม่ (Sign Up) */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--pastel-blush-fill);
+  padding: 5px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-pastel-rose);
+  margin-bottom: 22px;
+}
+
+.auth-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.auth-tab-btn.active {
+  background: var(--tone-rose);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* กล่องแจ้งเตือนเมื่อกรอกเบอร์โทรศัพท์หรือรหัสผ่านผิด */
+.auth-error {
+  background: var(--tone-blush);
+  border: 1.5px solid var(--border-pastel-rose);
+  color: var(--accent-rose-text);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.84rem;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+/* กล่องแนะนำบัญชีทดลองใช้งาน (Demo Account: 0623765331 / 1234) */
+.demo-hint-box {
+  margin-top: 8px;
+  background: var(--pastel-blush-fill);
+  border: 1.5px dashed var(--border-pastel-rose);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.demo-hint-box strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.demo-hint-box p {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.demo-hint-box code {
+  background: var(--bg-white);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-pastel-rose);
+  font-weight: 600;
+  color: var(--accent-rose-text);
+}
+
+/* ==========================================================================
+   2. แถบบนสุดสำหรับแสดงแอคเคาท์ปัจจุบันและปุ่ม Log Out (Top Utility Bar)
+   จัดวางไว้ที่มุมขวาบนสุดของหน้าเว็บ
+   ========================================================================== */
+.top-account-strip {
+  background: var(--pastel-cream-fill);
+  border-bottom: 1.5px solid var(--border-pastel-peach);
+  padding: 7px 0;
+}
+
+.top-account-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.top-strip-welcome {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.top-right-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* ป้ายแสดงชื่อผู้ใช้ เบอร์โทรศัพท์ และโหมดเป้าหมาย */
+.user-badge-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-white);
+  border: 1.5px solid var(--border-pastel-rose);
+  padding: 3px 12px 3px 5px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+}
+
+.avatar-circle-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--tone-blush);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+}
+
+.phone-tag {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  border-left: 1px solid var(--border-pastel-main);
+  padding-left: 8px;
+}
+
+.goal-tag {
+  background: var(--tone-peach);
+  color: var(--text-primary);
+  font-weight: 500;
+  font-size: 0.73rem;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+/* ปุ่ม Log Out สำหรับออกจากระบบแล้วกลับไปหน้า Login / Sign Up */
+.btn-logout-top {
+  background: var(--pastel-rose-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  color: var(--text-primary);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease;
+}
+
+.btn-logout-top:hover {
+  background: var(--tone-rose);
+}
+
+/* ==========================================================================
+   3. ส่วนหัวเว็บไซต์และแถบเมนูนำทาง 4 หน้า (Header & Navigation Bar)
+   ========================================================================== */
 .cute-header {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  border-bottom: 2px solid var(--border-pastel);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-bottom: 1.5px solid var(--border-pastel-main);
   position: sticky;
   top: 0;
   z-index: 50;
   padding: 14px 0;
-  box-shadow: 0 4px 20px rgba(244, 114, 182, 0.08);
 }
 
 .header-inner {
@@ -70,128 +343,71 @@ body {
 }
 
 .logo-bubble {
-  width: 46px;
-  height: 46px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #fbcfe8, #e9d5ff);
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--tone-rose);
+  border: 1.5px solid var(--border-pastel-rose);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
-  box-shadow: 0 4px 12px rgba(244, 114, 182, 0.2);
+  font-size: 1.25rem;
 }
 
 .brand-title {
-  font-size: 1.25rem;
-  font-weight: 800;
-  background: linear-gradient(90deg, #db2777, #7c3aed);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .brand-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
 }
 
+/* แถบปุ่มสลับหน้าทั้ง 4 หน้า */
 .main-nav {
   display: flex;
-  gap: 8px;
+  gap: 5px;
   flex-wrap: wrap;
-  background: #fdf2f8;
-  padding: 6px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-pastel);
+  background: var(--pastel-cream-fill);
+  padding: 5px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-pastel-peach);
 }
 
 .nav-pill {
   border: none;
   background: transparent;
-  color: var(--text-muted);
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  font-size: 0.88rem;
-  font-weight: 700;
+  color: var(--text-secondary);
+  padding: 8px 15px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  font-family: inherit;
+  transition: all 0.15s ease;
 }
 
 .nav-pill:hover {
-  color: var(--pink-deep);
-  background: rgba(255, 255, 255, 0.7);
+  color: var(--text-primary);
+  background: var(--pastel-blush-fill);
 }
 
 .nav-pill.active {
-  background: linear-gradient(135deg, #f472b6, #a78bfa);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(244, 114, 182, 0.3);
-}
-
-/* Account Chip */
-.account-chip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #ffffff;
-  border: 2px solid var(--border-purple);
-  padding: 6px 14px 6px 8px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.account-chip:hover {
-  border-color: var(--pink-main);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(167, 139, 250, 0.2);
-}
-
-.avatar-circle {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--purple-light);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-}
-
-.account-meta {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  line-height: 1.2;
-}
-
-.account-meta strong {
-  font-size: 0.86rem;
-  color: var(--text-dark);
-}
-
-.account-meta small {
-  font-size: 0.73rem;
-  color: var(--purple-deep);
+  background: var(--tone-rose);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.switch-hint {
-  font-size: 0.75rem;
-  color: var(--pink-deep);
-  background: var(--pink-light);
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  font-weight: 700;
-}
-
-/* Page Views */
+/* การจัดการแสดงผลทีละหน้า (Single-Page View Switching) */
 .page-wrapper {
   padding-top: 24px;
 }
 
 .page-view {
   display: none;
-  animation: fadeIn 0.22s ease;
+  animation: fadeIn 0.18s ease;
 }
 
 .page-view.active {
@@ -201,7 +417,7 @@ body {
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -209,79 +425,82 @@ body {
   }
 }
 
-/* Welcome Banner & Page Headers */
+/* ==========================================================================
+   4. แบนเนอร์ต้อนรับและการ์ดสรุปตัวเลขหลักของวันนี้ (Welcome Banner & Hero Stats)
+   ========================================================================== */
 .welcome-banner,
 .page-header-box {
-  background: linear-gradient(135deg, #fce7f3 0%, #f3e8ff 100%);
-  border: 2px solid #f9cfe5;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
   border-radius: var(--radius-lg);
-  padding: 20px 24px;
-  margin-bottom: 22px;
+  padding: 18px 22px;
+  margin-bottom: 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  box-shadow: var(--shadow-cute);
 }
 
 .welcome-tag {
   display: inline-block;
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--pink-deep);
-  font-size: 0.76rem;
-  font-weight: 700;
-  padding: 4px 12px;
+  background: var(--bg-white);
+  color: var(--accent-rose-text);
+  border: 1px solid var(--border-pastel-rose);
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
   margin-bottom: 6px;
 }
 
 .welcome-banner h2,
 .page-header-box h2 {
-  font-size: 1.3rem;
-  color: var(--text-dark);
-  margin-bottom: 3px;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
 }
 
 .welcome-banner p,
 .page-header-box p {
-  font-size: 0.88rem;
-  color: #6d4c67;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
 }
 
 .welcome-right {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 8px 14px;
+  background: var(--bg-white);
+  padding: 6px 12px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-pastel);
+  border: 1.5px solid var(--border-pastel-rose);
 }
 
 .date-label {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--text-dark);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .cute-date-input,
 .cute-select {
-  border: 1.5px solid var(--border-purple);
-  border-radius: 12px;
-  padding: 6px 12px;
-  font-size: 0.88rem;
-  color: var(--text-dark);
-  background: #ffffff;
+  border: 1.5px solid var(--border-pastel-main);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  background: var(--bg-white);
   font-family: inherit;
 }
 
-/* Today Hero Cards */
+/* การ์ดสรุป 3 ช่องด้านบน: วันนี้กินไปแล้ว / วันนี้ยังขาดอีก / งบแคลอรีเป้าหมาย */
 .today-hero-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-  margin-bottom: 22px;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
 @media (max-width: 900px) {
@@ -292,39 +511,38 @@ body {
 
 .hero-stat-card {
   border-radius: var(--radius-lg);
-  padding: 20px 22px;
+  padding: 18px 20px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  box-shadow: var(--shadow-cute);
-  border: 2px solid transparent;
+  gap: 14px;
+  border: 1.5px solid var(--border-pastel-main);
 }
 
-.pink-card {
-  background: linear-gradient(135deg, #fff0f6, #ffe4ef);
-  border-color: #fbcfe8;
+.rose-card {
+  background: var(--pastel-rose-fill);
+  border-color: var(--border-pastel-rose);
 }
 
-.purple-card {
-  background: linear-gradient(135deg, #f5f0ff, #ede3ff);
-  border-color: #ddd6fe;
+.blush-card {
+  background: var(--pastel-blush-fill);
+  border-color: var(--border-pastel-rose);
 }
 
-.lavender-card {
-  background: linear-gradient(135deg, #fdf4ff, #fae8ff);
-  border-color: #f5d0fe;
+.cream-card {
+  background: var(--pastel-peach-fill);
+  border-color: var(--border-pastel-peach);
 }
 
 .stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.9);
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-main);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.75rem;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+  font-size: 1.4rem;
 }
 
 .stat-info {
@@ -333,29 +551,341 @@ body {
 }
 
 .stat-info span {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .stat-info strong {
-  font-size: 1.65rem;
-  font-weight: 800;
-  color: var(--text-dark);
-  line-height: 1.2;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
 }
 
 .stat-info small {
-  font-size: 0.8rem;
-  color: #7c5875;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
   margin-top: 2px;
 }
 
-/* Two Column Layout */
+/* ==========================================================================
+   5. การ์ดความคืบหน้าสารอาหารและผักวันนี้ ขนาดใหญ่พิเศษ (Mega Progress Card)
+   แสดงหลอดความคืบหน้าของ แคลอรี, โปรตีน, คาร์โบไฮเดรต, ไขมันดี และผัก (veggie_g)
+   ========================================================================== */
+.mega-progress-card {
+  margin-bottom: 22px;
+  padding: 24px !important;
+  border: 1.5px solid var(--border-pastel-peach) !important;
+  background: var(--pastel-cream-fill) !important;
+}
+
+.mega-card-title {
+  font-size: 1.12rem !important;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.badge-lg {
+  font-size: 0.82rem !important;
+  padding: 5px 14px !important;
+}
+
+.mega-macro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  margin-top: 8px;
+}
+
+@media (max-width: 820px) {
+  .mega-macro-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mega-macro-box {
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  border: 1.5px solid var(--border-pastel-main);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ให้กล่องผักและใยอาหารขยายเต็มความกว้างด้านล่าง */
+.mega-macro-box.full-span-macro {
+  grid-column: 1 / -1;
+}
+
+/* สีพื้นหลังพาสเทลละมุนของแต่ละกล่องสารอาหาร */
+.mega-macro-box.box-rose {
+  background: var(--pastel-rose-fill);
+  border-color: var(--border-pastel-rose);
+}
+
+.mega-macro-box.box-blush {
+  background: var(--pastel-blush-fill);
+  border-color: var(--border-pastel-rose);
+}
+
+.mega-macro-box.box-cream {
+  background: var(--pastel-cream-fill);
+  border-color: var(--border-pastel-peach);
+}
+
+.mega-macro-box.box-apricot {
+  background: var(--pastel-peach-fill);
+  border-color: var(--border-pastel-peach);
+}
+
+.mega-macro-box.box-veggie {
+  background: var(--pastel-mint-fill);
+  border-color: var(--border-pastel-mint);
+}
+
+.mega-macro-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mega-macro-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mega-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.mega-macro-title strong {
+  display: block;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mega-macro-title small {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.mega-pct-badge {
+  background: var(--bg-white);
+  color: var(--text-primary);
+  border: 1px solid var(--border-pastel-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.mega-numbers {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mega-numbers strong {
+  font-size: 1.65rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.mega-numbers span {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+/* รางหลอด Progress พื้นขาวเพื่อให้สีหลอดพาสเทลดูนุ่มและเด่นชัด */
+.mega-track {
+  width: 100%;
+  height: 12px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-main);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.cute-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 0.35s ease;
+}
+
+.fill-rose {
+  background: var(--pastel-bar-rose);
+}
+
+.fill-blush {
+  background: var(--pastel-bar-blush);
+}
+
+.fill-apricot {
+  background: var(--pastel-bar-apricot);
+}
+
+.fill-peach {
+  background: var(--pastel-bar-peach);
+}
+
+.fill-veggie {
+  background: var(--pastel-bar-mint);
+}
+
+/* ==========================================================================
+   6. ระบบพิมพ์ค้นหาและเลือกเมนูอาหาร (Type-to-Search Food Autocomplete)
+   แสดงรายการอาหารเฉพาะเมื่อผู้ใช้พิมพ์ค้นหาเท่านั้น
+   ========================================================================== */
+.search-log-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  padding: 16px;
+  border-radius: var(--radius-md);
+}
+
+.search-autocomplete-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* กล่อง Dropdown แสดงผลลัพธ์การค้นหาเมนูอาหาร */
+.search-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  background: var(--bg-white);
+  border: 1.5px solid var(--border-pastel-rose);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(74, 53, 59, 0.1);
+  max-height: 240px;
+  overflow-y: auto;
+  z-index: 60;
+}
+
+.search-option-item {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--pastel-blush-fill);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  transition: background 0.12s;
+}
+
+.search-option-item:last-child {
+  border-bottom: none;
+}
+
+.search-option-item:hover {
+  background: var(--pastel-cream-fill);
+}
+
+.search-option-item strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.search-option-item small {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.search-option-badge {
+  background: var(--tone-rose);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+/* แถบแสดงเมนูที่ผู้ใช้คลิกเลือกแล้วจากผลการค้นหา */
+.selected-food-chip {
+  background: var(--pastel-cream-fill);
+  border: 1.5px solid var(--border-pastel-peach);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.selected-food-info strong {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.selected-food-info span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.btn-clear-pick {
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-rose);
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-clear-pick:hover {
+  background: var(--tone-blush);
+  color: var(--text-primary);
+}
+
+.log-submit-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.log-submit-row .servings-box {
+  width: 110px;
+}
+
+.log-submit-row .grow {
+  flex: 1;
+}
+
+/* ==========================================================================
+   7. โครงสร้างการ์ด ฟอร์ม ปุ่ม และตาราง (Cards, Forms, Buttons & Tables)
+   ========================================================================== */
 .two-col-layout {
   display: grid;
-  grid-template-columns: 1.08fr 0.92fr;
-  gap: 22px;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 20px;
   align-items: start;
 }
 
@@ -365,24 +895,19 @@ body {
   }
 }
 
-.col-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-/* Cute Cards */
+/* การ์ดมาตรฐานใช้พื้นหลังสีครีมพาสเทลอ่อน (#FFF8EA) บนพื้นเว็บสีขาว */
 .cute-card {
-  background: var(--card-bg);
-  border: 2px solid var(--border-pastel);
+  background: var(--pastel-cream-fill);
+  border: 1.5px solid var(--border-pastel-peach);
   border-radius: var(--radius-lg);
   padding: 22px;
-  box-shadow: var(--shadow-cute);
+  box-shadow: var(--shadow-minimal);
 }
 
+/* การ์ดไฮไลท์ด้านขวาใช้พื้นหลังสีชมพูบลัชพาสเทล (#FFEEEE) */
 .highlight-pastel-card {
-  border-color: #d8b4fe;
-  background: linear-gradient(180deg, #ffffff 0%, #fcf8ff 100%);
+  border-color: var(--border-pastel-rose);
+  background: var(--pastel-blush-fill);
 }
 
 .card-title-row {
@@ -395,9 +920,9 @@ body {
 }
 
 .card-title-row h3 {
-  font-size: 1.08rem;
-  font-weight: 800;
-  color: var(--text-dark);
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .sub-hint {
@@ -406,96 +931,19 @@ body {
 }
 
 .cute-badge {
-  background: var(--purple-light);
-  color: var(--purple-deep);
-  font-size: 0.78rem;
-  font-weight: 700;
+  background: var(--tone-peach);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-purple);
-}
-
-/* Macro Progress Bars */
-.macro-progress-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.macro-bar-item {
-  background: var(--card-soft);
-  border: 1px solid var(--border-pastel);
-  border-radius: 14px;
-  padding: 12px 14px;
-}
-
-.macro-bar-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.84rem;
-  margin-bottom: 7px;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.macro-bar-label em {
-  font-style: normal;
-  color: var(--pink-deep);
-  font-weight: 700;
-}
-
-.cute-track {
-  width: 100%;
-  height: 11px;
-  background: #f3e8f0;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-
-.cute-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  transition: width 0.35s ease;
-}
-
-.fill-pink {
-  background: linear-gradient(90deg, #f9a8d4, #ec4899);
-}
-
-.fill-purple {
-  background: linear-gradient(90deg, #c4b5fd, #8b5cf6);
-}
-
-.fill-peach {
-  background: linear-gradient(90deg, #fdba74, #f472b6);
-}
-
-.fill-mint {
-  background: linear-gradient(90deg, #6ee7b7, #10b981);
-}
-
-/* Forms & Buttons */
-.quick-log-bar {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
-}
-
-.quick-log-bar .grow {
-  flex: 1;
-  min-width: 190px;
-}
-
-.quick-log-bar .servings-box {
-  width: 90px;
+  border: 1px solid var(--border-pastel-peach);
 }
 
 .cute-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 13px;
+  gap: 12px;
 }
 
 .input-group {
@@ -510,175 +958,221 @@ body {
 }
 
 label {
-  font-size: 0.81rem;
-  font-weight: 700;
-  color: #6b4764;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 input,
 select {
   padding: 9px 12px;
-  border: 1.5px solid var(--border-pastel);
-  border-radius: 12px;
-  font-size: 0.9rem;
-  color: var(--text-dark);
-  background: #ffffff;
+  border: 1.5px solid var(--border-pastel-main);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  background: var(--bg-white);
   font-family: inherit;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.15s;
 }
 
 input:focus,
 select:focus {
   outline: none;
-  border-color: var(--pink-main);
-  box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.16);
+  border-color: var(--border-pastel-rose);
+  box-shadow: 0 0 0 3px rgba(255, 206, 216, 0.35);
 }
 
+/* ปุ่มกดสไตล์ Minimal Pastel */
 .btn-cute {
-  border: none;
-  border-radius: 13px;
-  padding: 10px 16px;
-  font-size: 0.88rem;
-  font-weight: 700;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 9px 16px;
+  font-size: 0.86rem;
+  font-weight: 500;
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.18s ease;
+  transition: all 0.15s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 
+.btn-cute:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-lg {
+  padding: 11px 18px;
+  font-size: 0.92rem;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.78rem;
+}
+
 .btn-pink {
-  background: linear-gradient(135deg, #f472b6, #ec4899);
-  color: #ffffff;
-  box-shadow: 0 4px 12px rgba(236, 72, 153, 0.25);
+  background: var(--tone-rose);
+  color: var(--text-primary);
+  border-color: var(--border-pastel-rose);
+  font-weight: 600;
 }
 
-.btn-pink:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(236, 72, 153, 0.34);
+.btn-pink:hover:not(:disabled) {
+  background: #FFC0CE;
 }
 
-.btn-purple-soft {
-  background: var(--purple-light);
-  color: var(--purple-deep);
-  border: 1px solid #d8b4fe;
+.btn-peach-soft {
+  background: var(--tone-peach);
+  color: var(--text-primary);
+  border-color: var(--border-pastel-peach);
+  font-weight: 500;
 }
 
-.btn-purple-soft:hover {
-  background: #e9d5ff;
+.btn-peach-soft:hover {
+  background: #FFE0B2;
 }
 
 .btn-outline-cute {
-  background: #ffffff;
-  color: var(--pink-deep);
-  border: 1.5px solid #f9a8d4;
+  background: var(--bg-white);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-pastel-rose);
 }
 
 .btn-outline-cute:hover {
-  background: var(--pink-light);
+  background: var(--pastel-blush-fill);
 }
 
 .full-width {
   width: 100%;
 }
 
-/* Tables */
+/* ตารางข้อมูล (Tables) */
 .table-wrap {
-  border: 1.5px solid var(--border-pastel);
-  border-radius: 14px;
+  background: var(--bg-white);
+  border: 1.5px solid var(--border-pastel-main);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  max-height: 290px;
+  max-height: 310px;
   overflow-y: auto;
+}
+
+.weekly-table-wrap {
+  max-height: none;
+  margin-top: 20px;
 }
 
 .cute-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
 }
 
 .cute-table th,
 .cute-table td {
-  padding: 10px 12px;
+  padding: 10px 14px;
   text-align: left;
-  border-bottom: 1px solid #f9e6f0;
+  border-bottom: 1px solid var(--pastel-blush-fill);
 }
 
 .cute-table th {
-  background: #fdf2f8;
-  color: #6b4764;
-  font-weight: 700;
+  background: var(--pastel-peach-fill);
+  color: var(--text-primary);
+  font-weight: 600;
   position: sticky;
   top: 0;
+  border-bottom: 1.5px solid var(--border-pastel-peach);
 }
 
 .btn-del-mini {
-  background: #fff1f2;
-  color: #e11d48;
-  border: 1px solid #fecdd3;
-  border-radius: 8px;
-  padding: 4px 9px;
-  font-size: 0.75rem;
+  background: var(--pastel-blush-fill);
+  color: var(--accent-rose-text);
+  border: 1px solid var(--border-pastel-rose);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
   cursor: pointer;
 }
 
 .btn-del-mini:hover {
-  background: #ffe4e6;
+  background: var(--tone-rose);
 }
 
-/* Weekly Summary & Bar Chart */
+/* ==========================================================================
+   8. หน้าแดชบอร์ดรายสัปดาห์ & ส่วนแนะนำสารอาหารด้านล่างสุด (Weekly Dashboard)
+   ========================================================================== */
 .weekly-summary-cards {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
-@media (max-width: 820px) {
-  .weekly-summary-cards {
+.weekly-summary-cards.five-cols {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+@media (max-width: 980px) {
+  .weekly-summary-cards,
+  .weekly-summary-cards.five-cols {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 .mini-stat-card {
-  background: #ffffff;
-  border: 2px solid var(--border-pastel);
-  border-radius: 18px;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  border-radius: var(--radius-md);
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  box-shadow: var(--shadow-cute);
+  gap: 4px;
+}
+
+.mini-stat-card:nth-child(even) {
+  background: var(--pastel-peach-fill);
+  border-color: var(--border-pastel-peach);
+}
+
+.mini-stat-card.featured-stat {
+  background: var(--pastel-rose-fill);
+  border-color: var(--border-pastel-rose);
 }
 
 .mini-stat-card span {
   font-size: 0.78rem;
-  color: var(--text-muted);
-  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 .mini-stat-card strong {
-  font-size: 1.35rem;
-  color: var(--pink-deep);
+  font-size: 1.38rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .mini-stat-card small {
-  font-size: 0.76rem;
-  color: var(--purple-deep);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
 }
 
-.weekly-chart-box {
+.weekly-hero-dashboard {
+  margin-bottom: 24px;
+  padding: 24px !important;
+}
+
+/* กรอบกราฟแท่งเปรียบเทียบแคลอรี 7 วัน */
+.weekly-chart-hero {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 10px;
+  gap: 16px;
   align-items: end;
-  height: 195px;
-  padding: 18px 12px 10px;
-  background: var(--card-soft);
-  border: 1.5px solid var(--border-pastel);
-  border-radius: 16px;
+  height: 240px;
+  padding: 24px 18px 14px;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  border-radius: var(--radius-md);
 }
 
 .chart-col {
@@ -688,131 +1182,161 @@ select:focus {
   justify-content: flex-end;
   height: 100%;
   cursor: pointer;
-  gap: 5px;
+  gap: 6px;
 }
 
 .chart-val {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-white);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-pastel-rose);
 }
 
 .chart-bar-wrap {
   width: 100%;
-  max-width: 38px;
-  height: 120px;
-  background: #f5e6f0;
-  border-radius: 12px;
+  max-width: 44px;
+  height: 155px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-rose);
+  border-radius: 8px;
   display: flex;
   align-items: flex-end;
   overflow: hidden;
   padding: 2px;
 }
 
+/* แท่งกราฟใช้สีพีชพาสเทล (#FFE8C4) และวันปัจจุบันใช้สีชมพูโรสพาสเทล (#F7A3B5) */
 .chart-bar {
   width: 100%;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #f472b6, #a78bfa);
-  transition: height 0.3s ease;
+  border-radius: 6px;
+  background: var(--pastel-bar-apricot);
+  transition: height 0.3s ease, background 0.15s ease;
+}
+
+.chart-col:hover .chart-bar {
+  background: var(--pastel-bar-blush);
 }
 
 .chart-col.selected-day .chart-bar {
-  background: linear-gradient(180deg, #ec4899, #7c3aed);
-  box-shadow: 0 0 10px rgba(236, 72, 153, 0.45);
+  background: var(--pastel-bar-rose);
 }
 
 .chart-date {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--text-dark);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
-/* Nutrient Advice Cards */
-.advice-cards-stack,
-.mini-tips-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
+.chart-col.selected-day .chart-date {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ส่วนล่างสุด: สัปดาห์นี้ควรทานสารอาหารอะไรเพิ่มเติม? */
+.bottom-nutrient-section {
+  padding: 24px !important;
+}
+
+.advice-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .advice-bottom-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .advice-card {
-  border: 1.5px solid var(--border-pastel);
-  border-radius: 16px;
-  padding: 15px;
-  background: var(--card-soft);
+  border: 1.5px solid var(--border-pastel-mint);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  background: var(--pastel-mint-fill);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .advice-card.need-more {
-  border-color: #f9a8d4;
-  background: #fff5f9;
+  background: var(--pastel-rose-fill);
+  border-color: var(--border-pastel-rose);
 }
 
 .advice-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 6px;
   gap: 8px;
 }
 
 .advice-title {
-  font-weight: 800;
+  font-weight: 600;
   font-size: 0.95rem;
 }
 
 .advice-pill {
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 500;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
-  background: var(--pink-light);
-  color: var(--pink-deep);
+  background: var(--bg-white);
+  color: var(--accent-rose-text);
+  border: 1px solid var(--border-pastel-rose);
 }
 
 .advice-card.good .advice-pill {
-  background: var(--mint-light);
-  color: var(--mint-deep);
+  background: var(--bg-white);
+  color: var(--veggie-green);
+  border-color: var(--border-pastel-mint);
 }
 
 .advice-desc {
   font-size: 0.83rem;
-  color: #6b4764;
-  margin-bottom: 10px;
+  color: var(--text-secondary);
 }
 
 .suggested-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 
 .food-chip-btn {
-  background: #ffffff;
-  border: 1px solid #f5d0fe;
-  border-radius: 10px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-rose);
+  border-radius: var(--radius-sm);
   padding: 5px 10px;
-  font-size: 0.77rem;
-  color: var(--text-dark);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-primary);
   cursor: pointer;
-  transition: all 0.15s;
+  font-family: inherit;
+  transition: background 0.12s;
 }
 
 .food-chip-btn:hover {
-  background: var(--purple-light);
-  border-color: var(--purple-main);
+  background: var(--tone-cream);
 }
 
-/* Combo & Food Cards Grid */
+/* ==========================================================================
+   9. การ์ดเซ็ตเมนูแนะนำและการ์ดคลังอาหารเดี่ยว (Combo & Single Food Cards)
+   ========================================================================== */
 .combo-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 16px;
 }
 
 .cute-combo-card {
-  background: var(--card-soft);
-  border: 2px solid var(--border-pastel);
-  border-radius: 18px;
+  background: var(--pastel-peach-fill);
+  border: 1.5px solid var(--border-pastel-peach);
+  border-radius: var(--radius-md);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -821,8 +1345,8 @@ select:focus {
 }
 
 .cute-combo-card.top-pick {
-  border-color: var(--pink-main);
-  background: linear-gradient(180deg, #fff5f9 0%, #fdf2f8 100%);
+  border-color: var(--border-pastel-rose);
+  background: var(--pastel-rose-fill);
 }
 
 .combo-items-list {
@@ -833,20 +1357,21 @@ select:focus {
 }
 
 .combo-items-list li {
-  background: #ffffff;
-  border: 1px solid var(--border-pastel);
-  border-radius: 12px;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-main);
+  border-radius: var(--radius-sm);
   padding: 9px 12px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
 
 .combo-items-list li strong {
   display: block;
+  font-weight: 500;
 }
 
 .combo-items-list li span {
-  font-size: 0.76rem;
-  color: var(--text-muted);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
 }
 
 .nutrient-filter-pills {
@@ -856,32 +1381,34 @@ select:focus {
 }
 
 .filter-pill {
-  border: 1.5px solid var(--border-pastel);
-  background: #ffffff;
-  color: var(--text-muted);
-  padding: 6px 13px;
+  border: 1.5px solid var(--border-pastel-main);
+  background: var(--bg-white);
+  color: var(--text-secondary);
+  padding: 6px 12px;
   border-radius: var(--radius-pill);
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 500;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .filter-pill.active {
-  background: var(--purple-deep);
-  color: #ffffff;
-  border-color: var(--purple-deep);
+  background: var(--tone-rose);
+  color: var(--text-primary);
+  border-color: var(--border-pastel-rose);
+  font-weight: 600;
 }
 
 .food-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
   gap: 14px;
 }
 
 .single-food-card {
-  background: var(--card-soft);
-  border: 1.5px solid var(--border-pastel);
-  border-radius: 16px;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  border-radius: var(--radius-md);
   padding: 15px;
   display: flex;
   flex-direction: column;
@@ -889,128 +1416,56 @@ select:focus {
   gap: 10px;
 }
 
+.single-food-card:nth-child(even) {
+  background: var(--pastel-peach-fill);
+  border-color: var(--border-pastel-peach);
+}
+
 .single-food-card h4 {
-  font-size: 0.92rem;
-  color: var(--text-dark);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .macro-tags {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
 }
 
 .macro-tag {
-  background: #ffffff;
-  border: 1px solid var(--border-pastel);
-  padding: 2px 8px;
-  border-radius: 8px;
-  font-weight: 600;
+  background: var(--bg-white);
+  border: 1px solid var(--border-pastel-main);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
-/* Modal & Toast */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(74, 46, 69, 0.45);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-  padding: 16px;
-}
-
-.cute-modal {
-  background: #ffffff;
-  border: 2px solid var(--border-pastel);
-  border-radius: 24px;
-  max-width: 560px;
-  width: 100%;
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 24px;
-  box-shadow: 0 20px 50px rgba(74, 46, 69, 0.25);
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-
-.close-btn {
-  border: none;
-  background: var(--pink-light);
-  color: var(--pink-deep);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  cursor: pointer;
-  font-weight: 800;
-}
-
-.account-list-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.account-select-card {
-  border: 2px solid var(--border-pastel);
-  border-radius: 14px;
-  padding: 10px 12px;
-  background: var(--card-soft);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-}
-
-.account-select-card.active {
-  border-color: var(--pink-deep);
-  background: var(--pink-light);
-}
-
-.cute-divider {
-  text-align: center;
-  margin: 18px 0;
-  position: relative;
-}
-
-.cute-divider span {
-  background: #ffffff;
-  padding: 0 12px;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  font-weight: 700;
-}
-
-.cute-atwater-box,
-.cute-notice {
+.cute-atwater-box {
   padding: 10px 14px;
-  border-radius: 12px;
-  font-size: 0.83rem;
-  background: var(--purple-light);
-  color: var(--purple-deep);
-  margin-top: 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  background: var(--pastel-blush-fill);
+  border: 1.5px solid var(--border-pastel-rose);
+  color: var(--text-primary);
+  margin-top: 6px;
 }
 
+/* กล่องข้อความแจ้งเตือนมุมขวาล่าง (Toast Notification) */
 .cute-toast {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  background: linear-gradient(135deg, #ec4899, #8b5cf6);
-  color: #ffffff;
-  padding: 12px 20px;
+  background: var(--tone-rose);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-pastel-rose);
+  padding: 10px 18px;
   border-radius: var(--radius-pill);
-  font-weight: 700;
-  font-size: 0.88rem;
-  box-shadow: 0 10px 25px rgba(236, 72, 153, 0.35);
+  font-weight: 600;
+  font-size: 0.84rem;
+  box-shadow: 0 6px 20px rgba(223, 159, 173, 0.25);
   z-index: 200;
 }
 
