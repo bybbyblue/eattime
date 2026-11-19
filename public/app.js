@@ -158,8 +158,11 @@ async function onLoginSuccess(user, welcomeMsg) {
   if (welcomeMsg) showToast(welcomeMsg);
 }
 
-// ปุ่มออกจากระบบ (Log Out) มุมขวาบนสุด -> ล้าง Session แล้วพากลับไปเปิดหน้า Login / Sign Up
-document.getElementById("logoutBtn").addEventListener("click", () => {
+// ปุ่มออกจากระบบ (Log Out) มุมขวาบนสุด -> ยกเลิก HttpOnly Session Cookie แล้วพากลับไปเปิดหน้า Login / Sign Up
+document.getElementById("logoutBtn").addEventListener("click", async () => {
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } catch {}
   state.currentUserId = null;
   state.dashboard = null;
   sessionStorage.removeItem("eateat_session_user_id");
@@ -311,14 +314,10 @@ async function loadFoods() {
 }
 
 /**
- * ดึงข้อมูลแดชบอร์ดครบวงจรของผู้ใช้ปัจจุบันตามวันที่เลือก
+ * ดึงข้อมูลแดชบอร์ดครบวงจรของผู้ใช้ปัจจุบันตามวันที่เลือก (ยืนยันตัวตนผ่าน HttpOnly Session Cookie)
  */
 async function loadDashboard() {
-  if (!state.currentUserId) return;
-
-  const url = `/api/dashboard?userId=${encodeURIComponent(state.currentUserId)}&date=${encodeURIComponent(
-    state.selectedDate
-  )}&maxItems=${state.maxItems}`;
+  const url = `/api/dashboard?date=${encodeURIComponent(state.selectedDate)}&maxItems=${state.maxItems}`;
   const res = await fetch(url);
   const data = await res.json();
 
@@ -327,6 +326,7 @@ async function loadDashboard() {
     return;
   }
 
+  state.currentUserId = data.user.user_id;
   state.dashboard = data;
   renderHeaderUser(data.user);
   renderTodayPage(data);
@@ -594,6 +594,83 @@ function renderWeeklyPage(data) {
       `;
     })
     .join("");
+
+  // แสดงผลส่วน Data Science: Adaptive TDEE + Weight Logs + 4-Week Adherence & SQL Window Function View
+  if (data.adaptiveTdee) {
+    const ad = data.adaptiveTdee;
+    document.getElementById("adaptiveStatusBadge").textContent =
+      ad.status === "CALIBRATED" ? `Confidence ${ad.confidencePct}% (${ad.spanDays} วัน)` : "รอข้อมูลเพิ่ม";
+    document.getElementById("dsFormulaTdee").textContent = `${ad.formulaTDEE.toLocaleString()} kcal`;
+    document.getElementById("dsAdaptiveTdee").textContent = `${ad.adaptiveTDEE.toLocaleString()} kcal`;
+    const diffSign = ad.tdeeAdjustment > 0 ? `+${ad.tdeeAdjustment}` : `${ad.tdeeAdjustment}`;
+    document.getElementById("dsAdaptiveDiffSub").textContent =
+      ad.tdeeAdjustment !== 0 ? `ปรับ ${diffSign} kcal จากสูตร` : "ตรงกับสูตรมาตรฐาน";
+    document.getElementById("dsProjectedWeight").textContent =
+      ad.projectedWeight28dKg !== null ? `${ad.projectedWeight28dKg} kg` : "-";
+    document.getElementById("dsExpectedVsActualSub").textContent =
+      ad.currentWeightKg !== null
+        ? `จริง ${ad.currentWeightKg} kg vs คาด ${ad.expectedWeightKg} kg`
+        : "ยังไม่มีบันทึกน้ำหนัก";
+    document.getElementById("dsAdaptiveNote").textContent = `💡 ${ad.note}`;
+  }
+
+  const weightTbody = document.getElementById("weightHistoryTableBody");
+  if (weightTbody) {
+    const wLogs = [...(data.weightLogs || [])].reverse();
+    weightTbody.innerHTML =
+      wLogs.length === 0
+        ? `<tr><td colspan="3" style="text-align:center;color:#7D636A;">ยังไม่มีประวัติการชั่งน้ำหนัก</td></tr>`
+        : wLogs
+            .map(
+              w => `
+            <tr>
+              <td><strong>${w.log_date}</strong></td>
+              <td><strong>${w.weight_kg}</strong> kg</td>
+              <td>${w.note || "-"}</td>
+            </tr>
+          `
+            )
+            .join("");
+  }
+
+  if (data.analytics4Weeks) {
+    const a4 = data.analytics4Weeks;
+    document.getElementById("dsCalAdherencePct").textContent = `${a4.calorieAdherencePct}%`;
+    document.getElementById("dsCalAdherenceSub").textContent = `ถึงเกณฑ์ ${a4.calMetDays} / ${a4.loggedDays28d} วันที่บันทึก`;
+    document.getElementById("dsProAdherencePct").textContent = `${a4.proteinAdherencePct}%`;
+    document.getElementById("dsProAdherenceSub").textContent = `โปรตีนถึงเกณฑ์ ${a4.proMetDays} / ${a4.loggedDays28d} วันที่บันทึก`;
+
+    const winTbody = document.getElementById("windowAdherenceTableBody");
+    if (winTbody) {
+      const rows = [...(a4.windowRows || [])].reverse();
+      winTbody.innerHTML =
+        rows.length === 0
+          ? `<tr><td colspan="5" style="text-align:center;color:#7D636A;">ยังไม่มีข้อมูลในมุมมอง v_weekly_adherence</td></tr>`
+          : rows
+              .map(r => {
+                const lagDiff =
+                  r.prev_day_calories !== null
+                    ? Math.round(r.daily_calories - r.prev_day_calories)
+                    : null;
+                const lagStr =
+                  lagDiff === null
+                    ? "-"
+                    : lagDiff >= 0
+                    ? `<span style="color:#3B825B">+${lagDiff} kcal</span>`
+                    : `<span style="color:#B54861">${lagDiff} kcal</span>`;
+                return `
+                  <tr>
+                    <td><strong>${r.log_date}</strong></td>
+                    <td><strong>${Math.round(r.daily_calories).toLocaleString()}</strong> kcal</td>
+                    <td><strong>${Math.round(r.rolling_7d_avg_calories).toLocaleString()}</strong> kcal</td>
+                    <td>${lagStr}</td>
+                    <td>${r.rolling_7d_avg_protein} g</td>
+                  </tr>
+                `;
+              })
+              .join("");
+    }
+  }
 }
 
 /**
@@ -739,7 +816,6 @@ window.logSingleFood = async function (foodId, servings = 1) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      userId: state.currentUserId,
       logDate: state.selectedDate,
       food_id: foodId,
       servings,
@@ -766,7 +842,6 @@ window.logCombo = async function (encodedIds) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      userId: state.currentUserId,
       logDate: state.selectedDate,
       items,
       maxItems: state.maxItems
@@ -787,7 +862,7 @@ window.logCombo = async function (encodedIds) {
  */
 window.deleteLog = async function (logId) {
   const res = await fetch(
-    `/api/logs/${logId}?userId=${encodeURIComponent(state.currentUserId)}&date=${encodeURIComponent(state.selectedDate)}`,
+    `/api/logs/${logId}?date=${encodeURIComponent(state.selectedDate)}`,
     { method: "DELETE" }
   );
   const data = await res.json();
@@ -799,6 +874,38 @@ window.deleteLog = async function (logId) {
     showToast("🗑️ ลบรายการอาหารเรียบร้อยแล้วค่ะ");
   }
 };
+
+// บันทึกน้ำหนักตัวรายวันเพื่อคำนวณ Adaptive TDEE
+const weightLogForm = document.getElementById("weightLogForm");
+if (weightLogForm) {
+  weightLogForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    const weight_kg = Number(document.getElementById("weightCheckinInput").value);
+    const note = document.getElementById("weightNoteInput").value.trim();
+    const res = await fetch("/api/weight-logs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        log_date: state.selectedDate,
+        weight_kg,
+        note
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "ไม่สามารถบันทึกน้ำหนักได้");
+      return;
+    }
+    state.dashboard = data;
+    renderHeaderUser(data.user);
+    renderTodayPage(data);
+    renderWeeklyPage(data);
+    renderRecommendPage(data);
+    populateProfileForm(data.user);
+    weightLogForm.reset();
+    showToast("⚖️ บันทึกน้ำหนักและคำนวณ Adaptive TDEE ใหม่เรียบร้อยค่ะ!");
+  });
+}
 
 // ดักจับการกดปุ่มบันทึกเมนูที่เลือกจากการพิมพ์ค้นหา
 document.getElementById("quickLogForm").addEventListener("submit", async e => {
@@ -922,18 +1029,24 @@ document.getElementById("addFoodForm").addEventListener("submit", async e => {
   await loadDashboard();
 });
 
-// เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ: หากยังไม่ได้ล็อกอิน จะแสดงหน้าเข้าสู่ระบบเป็นอันดับแรกเสมอ
+// เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ: ตรวจสอบ HttpOnly Session Cookie ผ่าน /api/auth/me
 (async function init() {
   initDate();
   updateAtwaterPreview();
 
-  if (state.currentUserId) {
-    document.getElementById("authScreen").classList.add("hidden");
-    document.getElementById("appShell").classList.remove("hidden");
-    await loadFoods();
-    await loadDashboard();
-  } else {
-    document.getElementById("authScreen").classList.remove("hidden");
-    document.getElementById("appShell").classList.add("hidden");
-  }
+  try {
+    const meRes = await fetch("/api/auth/me");
+    if (meRes.ok) {
+      const meData = await meRes.json();
+      state.currentUserId = meData.user.user_id;
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+      await loadFoods();
+      await loadDashboard();
+      return;
+    }
+  } catch {}
+
+  document.getElementById("authScreen").classList.remove("hidden");
+  document.getElementById("appShell").classList.add("hidden");
 })();

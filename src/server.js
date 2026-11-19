@@ -4,17 +4,21 @@
    --------------------------------------------------------------------------
    หน้าที่หลักของไฟล์นี้:
    1. เปิดเชื่อมต่อฐานข้อมูล SQLite (data/nutrition.db) และตรวจสอบโครงสร้างตารางอัตโนมัติ
-   2. สร้างบัญชีตัวอย่าง (Demo Account: 0623765331 / 1234) พร้อมข้อมูลการกินย้อนหลัง
+   2. ระบบความปลอดภัย:
+      - เข้ารหัสรหัสผ่านด้วย crypto.scryptSync พร้อม Random Salt (16 bytes) และตรวจด้วย timingSafeEqual
+      - ยืนยันตัวตนด้วย HttpOnly Session Cookie (ตาราง user_sessions) ป้องกันช่องโหว่ IDOR
    3. ให้บริการ REST API สำหรับ:
-      - POST /api/auth/login    : ตรวจสอบเบอร์โทรศัพท์และรหัสผ่านเพื่อเข้าสู่ระบบ
-      - POST /api/auth/signup   : สมัครแอคเคาท์ใหม่ (จำกัด 1 เบอร์โทรศัพท์ต่อ 1 แอคเคาท์)
-      - PUT  /api/users/:userId : อัปเดตข้อมูลร่างกายและเป้าหมายของแอคเคาท์
-      - GET  /api/dashboard     : คำนวณเป้าหมายวันนี้, งบรายสัปดาห์, ปริมาณผัก และเมนูแนะนำ
-      - GET  /api/foods         : ดึงรายการอาหารในคลัง (food_master) และรายการกักกัน
-      - POST /api/foods         : เพิ่มเมนูอาหารใหม่ผ่านการตรวจสอบฉลาก Atwater Sanity Check
+      - POST /api/auth/login    : เข้าสู่ระบบและออก HttpOnly Session Cookie
+      - POST /api/auth/signup   : สมัครแอคเคาท์ใหม่และออก HttpOnly Session Cookie
+      - POST /api/auth/logout   : ยกเลิก Session Token และล้าง Cookie
+      - GET  /api/auth/me       : ตรวจสอบสถานะ Session ปัจจุบันจาก Cookie
+      - PUT  /api/users/:userId : อัปเดตข้อมูลร่างกายและเป้าหมาย (ป้องกัน IDOR)
+      - GET  /api/dashboard     : คำนวณเป้าหมายวันนี้, งบรายสัปดาห์, 4-Week Analytics, Adaptive TDEE และเมนูแนะนำ
+      - POST /api/weight-logs   : บันทึกน้ำหนักตัวรายวันเพื่อคำนวณ Adaptive TDEE
+      - GET  /api/foods         : ดึงรายการอาหารในคลัง (food_master) และประวัติกักกัน (batch_id)
+      - POST /api/foods         : เพิ่มเมนูอาหารใหม่ผ่าน Atwater Sanity Check Gate
       - POST /api/logs          : บันทึกมื้ออาหารที่กินในแต่ละวัน
-      - DELETE /api/logs/:id    : ลบรายการบันทึกอาหาร
-   4. ให้บริการไฟล์หน้าเว็บ Static (index.html, styles.css, app.js) จากโฟลเดอร์ public/
+      - DELETE /api/logs/:id    : ลบรายการบันทึกอาหารของตนเอง
    ========================================================================== */
 
 const http = require("node:http");
@@ -28,7 +32,8 @@ const {
   calculateNutritionTargets,
   calculateAdjustedDailyTarget,
   recommendFoodCombinations,
-  validateFoodItem
+  validateFoodItem,
+  calculateAdaptiveTDEE
 } = require("./nutritionEngine");
 const { initDatabase, getActiveFoodPool, DEFAULT_DB_PATH } = require("./db/database");
 const { ingestFoodItems } = require("./pipeline/ingestFoods");
@@ -36,30 +41,53 @@ const { ingestFoodItems } = require("./pipeline/ingestFoods");
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "../public");
 const SEED_PATH = path.join(__dirname, "../data/seedFoods.json");
-const DAILY_VEGGIE_TARGET_G = 350; // เกณฑ์แนะนำการบริโภคผักและใยอาหาร 350 กรัม/วัน
+const DAILY_VEGGIE_TARGET_G = 350;
+const SESSION_COOKIE_NAME = "eateat_session";
+const SESSION_TTL_DAYS = 7;
 
-// เปิดการเชื่อมต่อฐานข้อมูล SQLite
-const db = initDatabase(DEFAULT_DB_PATH);
+// เปิดการเชื่อมต่อฐานข้อมูล SQLite (รองรับ process.env.DB_PATH = ":memory:" สำหรับรันเทสต์โดยไม่แตะไฟล์จริง)
+const db = initDatabase(process.env.DB_PATH || DEFAULT_DB_PATH);
 
 /**
- * เข้ารหัสรหัสผ่านด้วยอัลกอริทึม SHA-256 ก่อนจัดเก็บหรือเปรียบเทียบในฐานข้อมูล
- * @param {string} rawPassword รหัสผ่านที่ผู้ใช้กรอก
- * @returns {string} ค่า Hash ความยาว 64 ตัวอักษร
+ * เข้ารหัสรหัสผ่านด้วย crypto.scryptSync พร้อม Random Salt 16 bytes
+ * รูปแบบที่เก็บ: "scrypt$<salt_hex>$<derived_key_hex>"
  */
 function hashPassword(rawPassword) {
-  return crypto.createHash("sha256").update(String(rawPassword)).digest("hex");
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derivedKey = crypto.scryptSync(String(rawPassword), salt, 64).toString("hex");
+  return `scrypt$${salt}$${derivedKey}`;
 }
 
 /**
- * จัดรูปแบบเบอร์โทรศัพท์ให้เหลือเฉพาะตัวเลขล้วน (เช่น "062-376-5331" -> "0623765331")
- * @param {string} rawPhone เบอร์โทรศัพท์ที่รับเข้ามา
+ * ตรวจสอบรหัสผ่านด้วย crypto.timingSafeEqual (รองรับทั้งรูปแบบ scrypt$salt$hash และ SHA-256 เดิมเพื่ออัปเกรดอัตโนมัติ)
+ */
+function verifyPassword(rawPassword, storedHash) {
+  if (!storedHash || typeof storedHash !== "string") return false;
+
+  if (storedHash.startsWith("scrypt$")) {
+    const parts = storedHash.split("$");
+    if (parts.length !== 3) return false;
+    const [, salt, keyHex] = parts;
+    const derivedKey = crypto.scryptSync(String(rawPassword), salt, 64);
+    const storedKeyBuf = Buffer.from(keyHex, "hex");
+    if (derivedKey.length !== storedKeyBuf.length) return false;
+    return crypto.timingSafeEqual(derivedKey, storedKeyBuf);
+  }
+
+  // Fallback สำหรับ Hash SHA-256 เก่า (จะถูกอัปเกรดเป็น scrypt ทันทีที่ล็อกอินสำเร็จ)
+  const legacySha = crypto.createHash("sha256").update(String(rawPassword)).digest("hex");
+  return legacySha === storedHash;
+}
+
+/**
+ * จัดรูปแบบเบอร์โทรศัพท์ให้เหลือเฉพาะตัวเลขล้วน
  */
 function normalizePhone(rawPhone) {
   return String(rawPhone || "").replace(/\D/g, "");
 }
 
 /**
- * ตัดฟิลด์ password_hash ออกก่อนส่งข้อมูลผู้ใช้กลับไปยังฝั่ง Frontend เพื่อความปลอดภัย
+ * ตัดฟิลด์ password_hash ออกก่อนส่งข้อมูลผู้ใช้กลับไปยังฝั่ง Frontend
  */
 function sanitizeUser(u) {
   if (!u) return null;
@@ -69,7 +97,6 @@ function sanitizeUser(u) {
 
 /**
  * ตรวจสอบและอัปเกรดโครงสร้างตารางในฐานข้อมูลอัตโนมัติ (Schema Migration)
- * เพื่อให้รองรับคอลัมน์ phone, password_hash ในตาราง users และคอลัมน์ veggie_g ในตาราง food_master
  */
 function migrateSchemaIfNeeded() {
   const userCols = db.prepare("PRAGMA table_info(users)").all();
@@ -98,23 +125,91 @@ function migrateSchemaIfNeeded() {
   }
 
   const foodCols = db.prepare("PRAGMA table_info(food_master)").all();
-  const hasVeggie = foodCols.some(c => c.name === "veggie_g");
-  if (!hasVeggie) {
+  if (!foodCols.some(c => c.name === "veggie_g")) {
     db.exec("ALTER TABLE food_master ADD COLUMN veggie_g REAL NOT NULL DEFAULT 0");
   }
+
+  const qCols = db.prepare("PRAGMA table_info(food_quarantine_log)").all();
+  if (!qCols.some(c => c.name === "batch_id")) {
+    db.exec("ALTER TABLE food_quarantine_log ADD COLUMN batch_id TEXT NOT NULL DEFAULT 'batch_legacy'");
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      session_token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS weight_logs (
+      weight_log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      log_date TEXT NOT NULL,
+      weight_kg REAL NOT NULL CHECK (weight_kg > 0),
+      note TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(user_id, log_date),
+      FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+    );
+
+    CREATE VIEW IF NOT EXISTS v_weekly_adherence AS
+    WITH daily_agg AS (
+        SELECT
+            l.user_id,
+            l.log_date,
+            COUNT(*) AS item_count,
+            ROUND(SUM(l.logged_calories), 1) AS daily_calories,
+            ROUND(SUM(l.logged_protein), 1) AS daily_protein
+        FROM daily_nutrition_logs l
+        GROUP BY l.user_id, l.log_date
+    )
+    SELECT
+        d.user_id,
+        d.log_date,
+        d.item_count,
+        d.daily_calories,
+        d.daily_protein,
+        ROUND(
+            AVG(d.daily_calories) OVER (
+                PARTITION BY d.user_id
+                ORDER BY d.log_date
+                ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+            ),
+            1
+        ) AS rolling_7d_avg_calories,
+        ROUND(
+            AVG(d.daily_protein) OVER (
+                PARTITION BY d.user_id
+                ORDER BY d.log_date
+                ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+            ),
+            1
+        ) AS rolling_7d_avg_protein,
+        LAG(d.daily_calories, 1) OVER (
+            PARTITION BY d.user_id
+            ORDER BY d.log_date
+        ) AS prev_day_calories,
+        ROW_NUMBER() OVER (
+            PARTITION BY d.user_id
+            ORDER BY d.log_date DESC
+        ) AS recency_rank
+    FROM daily_agg d;
+  `);
 }
 
 migrateSchemaIfNeeded();
 
-// นำเข้าหรืออัปเดตข้อมูลอาหารเริ่มต้นจากไฟล์ data/seedFoods.json
+// นำเข้าข้อมูลอาหารเริ่มต้นเฉพาะเมื่อคลังอาหารยังว่าง
 if (fs.existsSync(SEED_PATH)) {
-  const seedItems = JSON.parse(fs.readFileSync(SEED_PATH, "utf8"));
-  ingestFoodItems(db, seedItems);
+  const currentMasterCount = db.prepare("SELECT COUNT(*) AS count FROM food_master").get().count;
+  if (currentMasterCount === 0) {
+    const seedItems = JSON.parse(fs.readFileSync(SEED_PATH, "utf8"));
+    ingestFoodItems(db, seedItems, { batchId: "batch_initial_seed" });
+  }
 }
 
-/**
- * คืนค่าวันที่ปัจจุบันในรูปแบบ YYYY-MM-DD
- */
 function getTodayDateString() {
   const now = new Date();
   const year = now.getFullYear();
@@ -123,11 +218,6 @@ function getTodayDateString() {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * เลื่อนวันที่ไปข้างหน้าหรือย้อนหลังจากวันที่อ้างอิงตามจำนวนวัน (offsetDays)
- * @param {string} baseDateStr วันที่ตั้งต้น (YYYY-MM-DD)
- * @param {number} offsetDays จำนวนวันที่ต้องการเลื่อน (เช่น -6 คือย้อนหลัง 6 วัน)
- */
 function shiftDateString(baseDateStr, offsetDays) {
   const [y, m, d] = baseDateStr.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
@@ -139,12 +229,65 @@ function shiftDateString(baseDateStr, offsetDays) {
 }
 
 /**
- * สร้างหรืออัปเดตบัญชีตัวอย่าง (Demo Account: เบอร์ 0623765331 / รหัสผ่าน 1234)
- * พร้อมสร้างประวัติการกินย้อนหลังเพื่อให้เห็นกราฟรายสัปดาห์และการวิเคราะห์สารอาหารทันที
+ * สร้าง Session Token แบบสุ่ม 32 bytes และบันทึกลงตาราง user_sessions
+ */
+function createSession(userId) {
+  const token = crypto.randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare(`
+    INSERT INTO user_sessions (session_token, user_id, expires_at)
+    VALUES (?, ?, ?)
+  `).run(token, userId, expiresAt);
+  return token;
+}
+
+/**
+ * อ่าน Cookie จาก HTTP Request Header
+ */
+function parseCookies(req) {
+  const header = req.headers.cookie || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k) out[k.trim()] = decodeURIComponent(v.join("="));
+  }
+  return out;
+}
+
+/**
+ * ตรวจสอบตัวตนผู้ใช้จาก HttpOnly Cookie (หรือ Authorization Bearer Token)
+ */
+function getAuthenticatedUser(req) {
+  const cookies = parseCookies(req);
+  let token = cookies[SESSION_COOKIE_NAME];
+
+  if (!token && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
+    token = req.headers.authorization.slice(7).trim();
+  }
+
+  if (!token) return null;
+
+  const session = db.prepare(`
+    SELECT s.session_token, s.user_id, s.expires_at
+    FROM user_sessions s
+    WHERE s.session_token = ?
+  `).get(token);
+
+  if (!session) return null;
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    db.prepare("DELETE FROM user_sessions WHERE session_token = ?").run(token);
+    return null;
+  }
+
+  return db.prepare("SELECT * FROM users WHERE user_id = ?").get(session.user_id) || null;
+}
+
+/**
+ * สร้างหรืออัปเดตบัญชีตัวอย่าง (Demo Account: 0623765331 / 1234)
+ * พร้อมสร้างประวัติการกินและน้ำหนักตัวย้อนหลัง 4 สัปดาห์เพื่อแสดงผล Analytics และ Adaptive TDEE
  */
 function ensureDemoAccount() {
   const demoPhone = "0623765331";
-  const demoPassHash = hashPassword("1234");
   const demoUserId = "user_demo";
 
   const existing = db.prepare("SELECT * FROM users WHERE phone = ? OR user_id = ?").get(demoPhone, demoUserId);
@@ -155,25 +298,35 @@ function ensureDemoAccount() {
         user_id, phone, password_hash, display_name, avatar_emoji,
         gender, age, weight_kg, height_cm, activity_level, goal
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(demoUserId, demoPhone, demoPassHash, "น้องต่าย (Demo)", "🐰", "female", 21, 48, 163, "moderate", "bulk");
-  } else {
+    `).run(demoUserId, demoPhone, hashPassword("1234"), "น้องต่าย (Demo)", "🐰", "female", 21, 48.6, 163, "moderate", "bulk");
+  } else if (!String(existing.password_hash).startsWith("scrypt$")) {
     db.prepare(`
       UPDATE users
       SET phone = ?, password_hash = ?
       WHERE user_id = ?
-    `).run(demoPhone, demoPassHash, existing.user_id);
+    `).run(demoPhone, hashPassword("1234"), existing.user_id);
   }
 
-  // หากบัญชี Demo ยังไม่มีประวัติการกิน ให้เพิ่มข้อมูลตัวอย่างย้อนหลัง 6 วัน
+  // สร้างประวัติการกินย้อนหลัง 14 วันเพื่อให้กราฟ 4-Week Analytics และ Window Function View มีข้อมูลครบ
   const logCount = db.prepare("SELECT COUNT(*) AS count FROM daily_nutrition_logs WHERE user_id = ?").get(demoUserId).count;
-  if (logCount === 0) {
-    const today = getTodayDateString();
+  const today = getTodayDateString();
+
+  if (logCount < 15) {
+    db.prepare("DELETE FROM daily_nutrition_logs WHERE user_id = ?").run(demoUserId);
     const sampleHistory = [
-      { offset: -5, items: [{ id: "7ele_009", s: 1 }, { id: "7ele_002", s: 1 }, { id: "7ele_011", s: 1 }] },
-      { offset: -4, items: [{ id: "7ele_010", s: 1 }, { id: "7ele_005", s: 1 }, { id: "dorm_001", s: 1 }] },
-      { offset: -3, items: [{ id: "7ele_009", s: 1 }, { id: "7ele_002", s: 1 }, { id: "7ele_012", s: 1 }] },
-      { offset: -2, items: [{ id: "7ele_010", s: 1 }, { id: "7ele_003", s: 1 }, { id: "7ele_005", s: 1 }] },
-      { offset: -1, items: [{ id: "7ele_009", s: 1 }, { id: "7ele_001", s: 1 }, { id: "7ele_014", s: 1 }] },
+      { offset: -13, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_002", s: 1 }, { id: "7ele_011", s: 1 }] },
+      { offset: -12, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_005", s: 2 }, { id: "dorm_002", s: 2 }, { id: "7ele_012", s: 1 }] },
+      { offset: -11, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_003", s: 2 }, { id: "7ele_014", s: 1 }] },
+      { offset: -10, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_003", s: 2 }, { id: "dorm_002", s: 2 }, { id: "7ele_011", s: 1 }] },
+      { offset: -9, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_005", s: 2 }, { id: "7ele_012", s: 1 }] },
+      { offset: -8, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_005", s: 2 }, { id: "dorm_002", s: 2 }, { id: "dorm_006", s: 1 }] },
+      { offset: -7, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_002", s: 1 }, { id: "7ele_011", s: 1 }] },
+      { offset: -6, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_002", s: 1 }, { id: "7ele_012", s: 1 }] },
+      { offset: -5, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_002", s: 1 }, { id: "7ele_011", s: 1 }] },
+      { offset: -4, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_005", s: 2 }, { id: "dorm_001", s: 2 }, { id: "7ele_012", s: 1 }] },
+      { offset: -3, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_002", s: 2 }, { id: "dorm_002", s: 2 }, { id: "7ele_012", s: 1 }] },
+      { offset: -2, items: [{ id: "7ele_010", s: 2 }, { id: "7ele_003", s: 2 }, { id: "7ele_005", s: 2 }, { id: "7ele_014", s: 1 }] },
+      { offset: -1, items: [{ id: "7ele_009", s: 2 }, { id: "7ele_001", s: 2 }, { id: "dorm_002", s: 2 }, { id: "7ele_014", s: 1 }] },
       { offset: 0, items: [{ id: "7ele_009", s: 1 }, { id: "7ele_004", s: 1 }, { id: "7ele_011", s: 1 }] }
     ];
 
@@ -200,11 +353,28 @@ function ensureDemoAccount() {
       }
     }
   }
+
+  // สร้างประวัติการชั่งน้ำหนักย้อนหลัง 4 ครั้งสำหรับคำนวณ Adaptive TDEE
+  const weightCount = db.prepare("SELECT COUNT(*) AS count FROM weight_logs WHERE user_id = ?").get(demoUserId).count;
+  if (weightCount === 0) {
+    const sampleWeights = [
+      { offset: -14, weight: 48.0, note: "เริ่มสัปดาห์ที่ 1" },
+      { offset: -10, weight: 48.2, note: "ชั่งตอนเช้าหลังตื่นนอน" },
+      { offset: -5, weight: 48.4, note: "เพิ่มมื้อเสริมโปรตีน" },
+      { offset: 0, weight: 48.6, note: "น้ำหนักล่าสุดวันนี้" }
+    ];
+    const insertWeight = db.prepare(`
+      INSERT OR REPLACE INTO weight_logs (user_id, log_date, weight_kg, note)
+      VALUES (?, ?, ?, ?)
+    `);
+    for (const w of sampleWeights) {
+      insertWeight.run(demoUserId, shiftDateString(today, w.offset), w.weight, w.note);
+    }
+  }
 }
 
 ensureDemoAccount();
 
-// กำหนด MIME Types สำหรับส่งไฟล์ Static ไปยังเบราว์เซอร์
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -214,20 +384,19 @@ const MIME_TYPES = {
   ".ico": "image/x-icon"
 };
 
-/**
- * ส่งข้อมูลตอบกลับในรูปแบบ JSON พร้อมระบุ HTTP Status Code
- */
-function sendJson(res, statusCode, payload) {
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
+    "Cache-Control": "no-store",
+    ...extraHeaders
   });
   res.end(JSON.stringify(payload));
 }
 
-/**
- * อ่านและแปลงข้อมูล JSON จาก Request Body
- */
+function makeSessionCookieHeader(token, maxAgeSeconds = SESSION_TTL_DAYS * 24 * 60 * 60) {
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
@@ -249,7 +418,6 @@ function readJsonBody(req) {
 
 /**
  * ประมวลผลและรวบรวมข้อมูลแดชบอร์ดทั้งหมดของผู้ใช้สำหรับวันที่เลือก
- * (รวมการคำนวณ BMI, TDEE, งบเกลี่ยรายสัปดาห์, ส่วนต่างวันนี้, กราฟ 7 วัน และเซ็ตเมนูแนะนำ)
  */
 function buildUserDashboard(userId, selectedDate, maxItems = 3) {
   const user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(userId);
@@ -257,7 +425,7 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     throw new Error("ไม่พบบัญชีผู้ใช้งานนี้ในระบบ กรุณาเข้าสู่ระบบใหม่ค่ะ");
   }
 
-  // 1. คำนวณค่า BMI เกณฑ์เอเชีย และเป้าหมายพลังงาน/สารอาหารพื้นฐาน (Mifflin-St Jeor)
+  // 1. คำนวณค่า BMI เกณฑ์เอเชีย และเป้าหมายพลังงาน/สารอาหารพื้นฐาน
   const bmiResult = calculateAsianBMI(Number(user.weight_kg), Number(user.height_cm));
   const nutritionTargets = calculateNutritionTargets({
     gender: user.gender,
@@ -268,7 +436,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     goal: user.goal
   });
 
-  // เพิ่มเป้าหมายการทานผักและใยอาหารรายวัน (350 กรัม/วัน)
   nutritionTargets.macros.veggieG = DAILY_VEGGIE_TARGET_G;
 
   // 2. ดึงประวัติการกินย้อนหลัง 7 วัน (ตั้งแต่วันที่ -6 ถึง selectedDate)
@@ -296,7 +463,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     ORDER BY l.log_date ASC, l.log_id DESC
   `).all(userId, startDate, selectedDate);
 
-  // เตรียมตะกร้าเก็บผลรวมของแต่ละวันในรอบ 7 วัน
   const dayMap = new Map();
   for (let i = -6; i <= 0; i++) {
     const dStr = shiftDateString(selectedDate, i);
@@ -407,7 +573,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
 
   const nutrientAdvices = [];
 
-  // วิเคราะห์ที่ 1: โปรตีน
   const avgProGap = Number((nutritionTargets.macros.proteinG - weeklyAvg.protein).toFixed(1));
   if (avgProGap > 8) {
     nutrientAdvices.push({
@@ -432,7 +597,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     });
   }
 
-  // วิเคราะห์ที่ 2: คาร์โบไฮเดรต
   const avgCarbGap = Number((nutritionTargets.macros.carbsG - weeklyAvg.carbs).toFixed(1));
   if (avgCarbGap > 20) {
     nutrientAdvices.push({
@@ -457,7 +621,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     });
   }
 
-  // วิเคราะห์ที่ 3: ไขมันดี
   const avgFatGap = Number((nutritionTargets.macros.fatG - weeklyAvg.fat).toFixed(1));
   if (avgFatGap > 8) {
     nutrientAdvices.push({
@@ -482,7 +645,6 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     });
   }
 
-  // วิเคราะห์ที่ 4: ผักและใยอาหาร (Vegetables & Fiber)
   const avgVegGap = Math.round(DAILY_VEGGIE_TARGET_G - weeklyAvg.veggie);
   if (avgVegGap > 40) {
     nutrientAdvices.push({
@@ -507,6 +669,57 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     });
   }
 
+  // 7. Data Science & Analytics: 4-Week Adherence Rate, SQL Window Function View (v_weekly_adherence) & Adaptive TDEE
+  const start28d = shiftDateString(selectedDate, -27);
+  const windowRows = db.prepare(`
+    SELECT
+      user_id,
+      log_date,
+      item_count,
+      daily_calories,
+      daily_protein,
+      rolling_7d_avg_calories,
+      rolling_7d_avg_protein,
+      prev_day_calories,
+      recency_rank
+    FROM v_weekly_adherence
+    WHERE user_id = ? AND log_date BETWEEN ? AND ?
+    ORDER BY log_date ASC
+  `).all(userId, start28d, selectedDate);
+
+  const calTarget = nutritionTargets.targetCalories;
+  const proTarget = nutritionTargets.macros.proteinG;
+
+  let calMetDays = 0;
+  let proMetDays = 0;
+  for (const r of windowRows) {
+    const isCalMet =
+      user.goal === "cut" || user.goal === "light_cut"
+        ? r.daily_calories >= nutritionTargets.safeFloor * 0.9 && r.daily_calories <= calTarget * 1.05
+        : r.daily_calories >= calTarget * 0.9;
+    if (isCalMet) calMetDays++;
+    if (r.daily_protein >= proTarget * 0.9) proMetDays++;
+  }
+
+  const loggedDays28d = windowRows.length;
+  const calorieAdherencePct = loggedDays28d > 0 ? Math.round((calMetDays / loggedDays28d) * 100) : 0;
+  const proteinAdherencePct = loggedDays28d > 0 ? Math.round((proMetDays / loggedDays28d) * 100) : 0;
+
+  const weightLogs = db.prepare(`
+    SELECT weight_log_id, user_id, log_date, weight_kg, note
+    FROM weight_logs
+    WHERE user_id = ? AND log_date <= ?
+    ORDER BY log_date ASC
+  `).all(userId, selectedDate);
+
+  const adaptiveTdee = calculateAdaptiveTDEE({
+    formulaTDEE: nutritionTargets.tdee,
+    targetCalories: nutritionTargets.targetCalories,
+    safeFloor: nutritionTargets.safeFloor,
+    weightLogs,
+    dailyCalorieLogs: windowRows
+  });
+
   return {
     user: sanitizeUser(user),
     selectedDate,
@@ -524,6 +737,18 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
     weeklyDays,
     weeklyAvg,
     nutrientAdvices,
+    analytics4Weeks: {
+      startDate: start28d,
+      endDate: selectedDate,
+      loggedDays28d,
+      calMetDays,
+      proMetDays,
+      calorieAdherencePct,
+      proteinAdherencePct,
+      windowRows
+    },
+    weightLogs,
+    adaptiveTdee,
     recommendationResult: {
       ...recResult,
       recommendations: enrichedRecommendations
@@ -532,14 +757,14 @@ function buildUserDashboard(userId, selectedDate, maxItems = 3) {
 }
 
 // ==========================================================================
-// สร้าง HTTP Server และกำหนดเส้นทาง路由 (Request Router)
+// สร้าง HTTP Server และกำหนดเส้นทาง (Request Router)
 // ==========================================================================
 const server = http.createServer(async (req, res) => {
   try {
     const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const pathname = parsedUrl.pathname;
 
-    // 1. POST /api/auth/login - เข้าสู่ระบบด้วยเบอร์โทรศัพท์และรหัสผ่าน
+    // 1. POST /api/auth/login - เข้าสู่ระบบด้วยเบอร์โทรศัพท์และรหัสผ่าน + ออก HttpOnly Session Cookie
     if (req.method === "POST" && pathname === "/api/auth/login") {
       const body = await readJsonBody(req);
       const phone = normalizePhone(body.phone);
@@ -550,14 +775,25 @@ const server = http.createServer(async (req, res) => {
       }
 
       const user = db.prepare("SELECT * FROM users WHERE phone = ?").get(phone);
-      if (!user || user.password_hash !== hashPassword(password)) {
+      if (!user || !verifyPassword(password, user.password_hash)) {
         return sendJson(res, 401, { error: "เบอร์โทรศัพท์หรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้งค่ะ" });
       }
 
-      return sendJson(res, 200, { user: sanitizeUser(user) });
+      // หากยังเป็น Hash เก่า (SHA-256) ให้อัปเกรดเป็น scrypt พร้อม salt ทันที
+      if (!String(user.password_hash).startsWith("scrypt$")) {
+        db.prepare("UPDATE users SET password_hash = ? WHERE user_id = ?").run(hashPassword(password), user.user_id);
+      }
+
+      const sessionToken = createSession(user.user_id);
+      return sendJson(
+        res,
+        200,
+        { user: sanitizeUser(user) },
+        { "Set-Cookie": makeSessionCookieHeader(sessionToken) }
+      );
     }
 
-    // 2. POST /api/auth/signup - สมัครแอคเคาท์ใหม่ (จำกัด 1 เบอร์โทรศัพท์ต่อ 1 แอคเคาท์)
+    // 2. POST /api/auth/signup - สมัครแอคเคาท์ใหม่ + ออก HttpOnly Session Cookie
     if (req.method === "POST" && pathname === "/api/auth/signup") {
       const body = await readJsonBody(req);
       const phone = normalizePhone(body.phone);
@@ -589,7 +825,7 @@ const server = http.createServer(async (req, res) => {
 
       calculateNutritionTargets({ gender, age, weightKg, heightCm, activityLevel, goal });
 
-      const userId = `user_${Date.now()}`;
+      const userId = `user_${Date.now()}_${crypto.randomBytes(2).toString("hex")}`;
       const displayName = String(body.display_name || body.displayName || `ผู้ใช้ ${phone.slice(-4)}`).trim();
       const avatarEmoji = String(body.avatar_emoji || body.avatarEmoji || "🌸").trim();
 
@@ -612,13 +848,59 @@ const server = http.createServer(async (req, res) => {
         goal
       );
 
+      db.prepare(`
+        INSERT OR REPLACE INTO weight_logs (user_id, log_date, weight_kg, note)
+        VALUES (?, ?, ?, ?)
+      `).run(userId, getTodayDateString(), weightKg, "น้ำหนักเริ่มต้นตอนสมัครสมาชิก");
+
       const newUser = db.prepare("SELECT * FROM users WHERE user_id = ?").get(userId);
-      return sendJson(res, 201, { user: sanitizeUser(newUser) });
+      const sessionToken = createSession(userId);
+      return sendJson(
+        res,
+        201,
+        { user: sanitizeUser(newUser) },
+        { "Set-Cookie": makeSessionCookieHeader(sessionToken) }
+      );
     }
 
-    // 3. PUT /api/users/:userId - อัปเดตข้อมูลร่างกายและเป้าหมายของแอคเคาท์
+    // 2.1 GET /api/auth/me - ตรวจสอบสถานะการเข้าสู่ระบบจาก HttpOnly Session Cookie
+    if (req.method === "GET" && pathname === "/api/auth/me") {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "ยังไม่ได้เข้าสู่ระบบ หรือเซสชันหมดอายุแล้ว" });
+      }
+      return sendJson(res, 200, { user: sanitizeUser(authUser) });
+    }
+
+    // 2.2 POST /api/auth/logout - ออกจากระบบ ลบ Session Token ใน DB และล้าง HttpOnly Cookie
+    if (req.method === "POST" && pathname === "/api/auth/logout") {
+      const cookies = parseCookies(req);
+      const token = cookies[SESSION_COOKIE_NAME];
+      if (token) {
+        db.prepare("DELETE FROM user_sessions WHERE session_token = ?").run(token);
+      }
+      return sendJson(
+        res,
+        200,
+        { status: "LOGGED_OUT" },
+        { "Set-Cookie": makeSessionCookieHeader("", 0) }
+      );
+    }
+
+    // 3. PUT /api/users/:userId - อัปเดตข้อมูลร่างกายและเป้าหมายของแอคเคาท์ (มีระบบป้องกัน IDOR)
     if (req.method === "PUT" && pathname.startsWith("/api/users/")) {
-      const userId = pathname.split("/").pop();
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนแก้ไขข้อมูล" });
+      }
+
+      const targetUserId = pathname.split("/").pop();
+      if (targetUserId !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: ไม่สามารถเข้าถึงหรือแก้ไขข้อมูลของบัญชีอื่นได้ (IDOR Protection)"
+        });
+      }
+
       const body = await readJsonBody(req);
 
       const gender = body.gender === "male" ? "male" : "female";
@@ -644,23 +926,69 @@ const server = http.createServer(async (req, res) => {
             goal = ?,
             updated_at = datetime('now')
         WHERE user_id = ?
-      `).run(displayName, avatarEmoji, gender, age, weightKg, heightCm, activityLevel, goal, userId);
+      `).run(displayName, avatarEmoji, gender, age, weightKg, heightCm, activityLevel, goal, authUser.user_id);
 
-      const updatedUser = db.prepare("SELECT * FROM users WHERE user_id = ?").get(userId);
+      const updatedUser = db.prepare("SELECT * FROM users WHERE user_id = ?").get(authUser.user_id);
       return sendJson(res, 200, { user: sanitizeUser(updatedUser) });
     }
 
-    // 4. GET /api/dashboard - ดึงข้อมูลแดชบอร์ดวันนี้ + รายสัปดาห์ + สารอาหาร + เมนูแนะนำ
+    // 4. GET /api/dashboard - ดึงข้อมูลแดชบอร์ดวันนี้ + รายสัปดาห์ + 4-Week Analytics + Adaptive TDEE (ป้องกัน IDOR)
     if (req.method === "GET" && pathname === "/api/dashboard") {
-      const userId = parsedUrl.searchParams.get("userId") || "user_demo";
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนใช้งานแดชบอร์ด" });
+      }
+
+      const requestedUserId = parsedUrl.searchParams.get("userId");
+      if (requestedUserId && requestedUserId !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: ไม่สามารถดูข้อมูลแดชบอร์ดของบัญชีอื่นได้ (IDOR Protection)"
+        });
+      }
+
       const selectedDate = parsedUrl.searchParams.get("date") || getTodayDateString();
       const maxItems = Number(parsedUrl.searchParams.get("maxItems")) || 3;
 
-      const dashboard = buildUserDashboard(userId, selectedDate, maxItems);
+      const dashboard = buildUserDashboard(authUser.user_id, selectedDate, maxItems);
       return sendJson(res, 200, dashboard);
     }
 
-    // 5. GET /api/foods - ดึงรายการอาหารทั้งหมดในคลัง
+    // 4.1 POST /api/weight-logs - บันทึกน้ำหนักตัวรายวันเพื่อคำนวณ Adaptive TDEE & Weight Forecast
+    if (req.method === "POST" && pathname === "/api/weight-logs") {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนบันทึกน้ำหนัก" });
+      }
+
+      const body = await readJsonBody(req);
+      if (body.userId && body.userId !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: ไม่สามารถบันทึกน้ำหนักให้บัญชีอื่นได้ (IDOR Protection)"
+        });
+      }
+
+      const weightKg = Number(body.weight_kg ?? body.weightKg);
+      if (!Number.isFinite(weightKg) || weightKg < 25 || weightKg > 250) {
+        return sendJson(res, 400, { error: "กรุณาระบุน้ำหนักตัวที่ถูกต้อง (25–250 kg)" });
+      }
+
+      const logDate = body.log_date || body.logDate || getTodayDateString();
+      const note = String(body.note || "ชั่งน้ำหนักประจำวัน").trim();
+
+      db.prepare(`
+        INSERT OR REPLACE INTO weight_logs (user_id, log_date, weight_kg, note)
+        VALUES (?, ?, ?, ?)
+      `).run(authUser.user_id, logDate, weightKg, note);
+
+      db.prepare(`
+        UPDATE users SET weight_kg = ?, updated_at = datetime('now') WHERE user_id = ?
+      `).run(weightKg, authUser.user_id);
+
+      const dashboard = buildUserDashboard(authUser.user_id, logDate, 3);
+      return sendJson(res, 201, dashboard);
+    }
+
+    // 5. GET /api/foods - ดึงรายการอาหารทั้งหมดในคลัง + ประวัติ Quarantine แยกตาม batch_id
     if (req.method === "GET" && pathname === "/api/foods") {
       const rawFoods = db.prepare(`
         SELECT food_id, group_id, name, category, serving_unit,
@@ -682,18 +1010,29 @@ const server = http.createServer(async (req, res) => {
       }));
 
       const quarantine = db.prepare(`
-        SELECT quarantine_id, food_id, name, labeled_calories, atwater_calories, diff_calories, reason, logged_at
+        SELECT quarantine_id, batch_id, food_id, name, labeled_calories, atwater_calories, diff_calories, reason, logged_at
         FROM food_quarantine_log
         ORDER BY quarantine_id DESC
+        LIMIT 50
       `).all();
 
       return sendJson(res, 200, { foods, quarantine });
     }
 
-    // 6. POST /api/logs - บันทึกมื้ออาหารที่กินในแต่ละวัน
+    // 6. POST /api/logs - บันทึกมื้ออาหารที่กินในแต่ละวัน (อ่าน userId จาก Session Token เท่านั้น)
     if (req.method === "POST" && pathname === "/api/logs") {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนบันทึกมื้ออาหาร" });
+      }
+
       const body = await readJsonBody(req);
-      const userId = body.userId || "user_demo";
+      if (body.userId && body.userId !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: ไม่สามารถบันทึกอาหารให้บัญชีอื่นได้ (IDOR Protection)"
+        });
+      }
+
       const logDate = body.logDate || getTodayDateString();
       const itemsToLog = Array.isArray(body.items)
         ? body.items
@@ -714,30 +1053,53 @@ const server = http.createServer(async (req, res) => {
         const loggedCalories = Number((food.calories * servings).toFixed(1));
         const loggedProtein = Number((food.protein * servings).toFixed(1));
 
-        insertLogStmt.run(userId, logDate, food.food_id, servings, loggedCalories, loggedProtein);
+        insertLogStmt.run(authUser.user_id, logDate, food.food_id, servings, loggedCalories, loggedProtein);
       }
 
-      const dashboard = buildUserDashboard(userId, logDate, Number(body.maxItems) || 3);
+      const dashboard = buildUserDashboard(authUser.user_id, logDate, Number(body.maxItems) || 3);
       return sendJson(res, 201, dashboard);
     }
 
-    // 7. DELETE /api/logs/:id - ลบรายการบันทึกอาหาร
+    // 7. DELETE /api/logs/:id - ลบรายการบันทึกอาหาร (ตรวจความเป็นเจ้าของรายการ ป้องกัน IDOR)
     if (req.method === "DELETE" && pathname.startsWith("/api/logs/")) {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนลบรายการอาหาร" });
+      }
+
+      const requestedUserId = parsedUrl.searchParams.get("userId");
+      if (requestedUserId && requestedUserId !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: ไม่สามารถลบรายการอาหารของบัญชีอื่นได้ (IDOR Protection)"
+        });
+      }
+
       const logId = Number(pathname.split("/").pop());
-      const userId = parsedUrl.searchParams.get("userId") || "user_demo";
       const logDate = parsedUrl.searchParams.get("date") || getTodayDateString();
 
       if (!Number.isFinite(logId)) {
         return sendJson(res, 400, { error: "Invalid log_id" });
       }
 
-      db.prepare("DELETE FROM daily_nutrition_logs WHERE log_id = ?").run(logId);
-      const dashboard = buildUserDashboard(userId, logDate, 3);
+      const targetLog = db.prepare("SELECT user_id FROM daily_nutrition_logs WHERE log_id = ?").get(logId);
+      if (targetLog && targetLog.user_id !== authUser.user_id) {
+        return sendJson(res, 403, {
+          error: "Forbidden: รายการนี้ไม่ใช่ของบัญชีคุณ ไม่สามารถลบได้ (IDOR Protection)"
+        });
+      }
+
+      db.prepare("DELETE FROM daily_nutrition_logs WHERE log_id = ? AND user_id = ?").run(logId, authUser.user_id);
+      const dashboard = buildUserDashboard(authUser.user_id, logDate, 3);
       return sendJson(res, 200, dashboard);
     }
 
-    // 8. POST /api/foods - เพิ่มเมนูอาหารใหม่ผ่านการตรวจสอบฉลาก Atwater Sanity Check Gate
+    // 8. POST /api/foods - เพิ่มเมนูอาหารใหม่ผ่านการตรวจสอบฉลาก Atwater Sanity Check Gate (ต้องล็อกอินก่อน)
     if (req.method === "POST" && pathname === "/api/foods") {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) {
+        return sendJson(res, 401, { error: "Unauthorized: กรุณาเข้าสู่ระบบก่อนเพิ่มเมนูอาหารเข้าคลัง" });
+      }
+
       const body = await readJsonBody(req);
       const newItem = {
         food_id: (body.food_id || `custom_${Date.now()}`).trim(),
@@ -813,15 +1175,17 @@ const server = http.createServer(async (req, res) => {
 
         return sendJson(res, 201, {
           status: "LOADED_TO_MASTER",
-          message: `ผ่านเกณฑ์ Atwater Sanity Check! บันทึก "${newItem.name}" เข้าสู่คลังอาหารเรียบร้อยค่ะ`,
+          message: `✅ ผ่านเกณฑ์ Atwater! เพิ่ม "${newItem.name}" เข้าสู่คลังอาหารเรียบร้อยค่ะ`,
           validation
         });
       } else {
+        const webBatchId = `batch_web_${Date.now()}`;
         db.prepare(`
           INSERT INTO food_quarantine_log (
-            food_id, name, labeled_calories, atwater_calories, diff_calories, reason, raw_payload_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            batch_id, food_id, name, labeled_calories, atwater_calories, diff_calories, reason, raw_payload_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
+          webBatchId,
           newItem.food_id,
           newItem.name,
           newItem.calories,
@@ -833,13 +1197,14 @@ const server = http.createServer(async (req, res) => {
 
         return sendJson(res, 200, {
           status: "QUARANTINED",
-          message: `ข้อมูลไม่ผ่านเกณฑ์ Atwater Sanity Check ระบบได้กักกันไว้ในตาราง Quarantine ค่ะ`,
+          batchId: webBatchId,
+          message: `⚠️ ข้อมูลไม่ผ่านเกณฑ์ Atwater (${validation.warning}) ระบบแยกไว้ในตาราง Quarantine แล้วค่ะ`,
           validation
         });
       }
     }
 
-    // 9. ให้บริการไฟล์ Static (HTML, CSS, JS) จากโฟลเดอร์ /public
+    // 9. ให้บริการไฟล์หน้าเว็บ Static (index.html, styles.css, app.js) จากโฟลเดอร์ public/
     let safePath = path.normalize(pathname === "/" ? "/index.html" : pathname).replace(/^(\.\.[/\\])+/, "");
     const filePath = path.join(PUBLIC_DIR, safePath);
 
@@ -860,11 +1225,17 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, () => {
     console.log("====================================================");
-    console.log("🌸 EatEat — Cute Nutrition & Calorie Budgeting Web App");
-    console.log(`✨ Open in browser: http://localhost:${PORT}`);
-    console.log("🔑 Demo Account: 0623765331 / Password: 1234");
+    console.log("🍑 EatEat Diary — Smart Nutrition & Calorie Web App");
+    console.log(`🌸 Open in browser: http://localhost:${PORT}`);
+    console.log("🐰 Demo Account   : 0623765331 / Password: 1234");
     console.log("====================================================");
   });
 }
 
-module.exports = { server };
+module.exports = {
+  server,
+  db,
+  hashPassword,
+  verifyPassword,
+  createSession
+};

@@ -330,7 +330,8 @@ function validateFoodItem(item) {
     throw new Error("Invalid food item: calories, protein, carbs, and fat must be finite non-negative numbers");
   }
 
-  const calculatedCal = (item.protein * 4) + (item.carbs * 4) + (item.fat * 9);
+  const fiberCal = isNonNegativeFinite(item.fiber) ? item.fiber * 2 : 0;
+  const calculatedCal = (item.protein * 4) + (item.carbs * 4) + (item.fat * 9) + fiberCal;
   const diff = Math.abs(item.calories - calculatedCal);
   // ฉลากโภชนาการมักมีการปัดเศษตามเกณฑ์ อย. หรือมีใยอาหาร จึงยอมให้คลาดเคลื่อนได้ไม่เกิน max(25 kcal, 20% ของแคลอรี)
   const tolerance = Math.max(25, item.calories * 0.20);
@@ -354,10 +355,118 @@ function validateFoodItem(item) {
   };
 }
 
+/**
+ * 6. คำนวณ Adaptive TDEE และพยากรณ์น้ำหนักจากข้อมูลการกินและน้ำหนักจริง (Data Science / Empirical Energy Balance)
+ * อ้างอิงสมการสมดุลพลังงาน: 1 kg ของมวลร่างกาย ≈ 7,700 kcal
+ */
+function calculateAdaptiveTDEE({
+  formulaTDEE,
+  targetCalories,
+  safeFloor = 1200,
+  weightLogs = [],
+  dailyCalorieLogs = []
+}) {
+  if (!isPositiveFinite(formulaTDEE) || !isPositiveFinite(safeFloor)) {
+    throw new Error("Invalid formulaTDEE or safeFloor: must be finite positive numbers");
+  }
+
+  const validWeights = (Array.isArray(weightLogs) ? weightLogs : [])
+    .filter(w => w && w.log_date && isPositiveFinite(Number(w.weight_kg)))
+    .map(w => ({ log_date: String(w.log_date), weight_kg: Number(w.weight_kg) }))
+    .sort((a, b) => a.log_date.localeCompare(b.log_date));
+
+  const getCal = c => Number(c?.calories ?? c?.daily_calories ?? c?.total_calories);
+  const validCalLogs = (Array.isArray(dailyCalorieLogs) ? dailyCalorieLogs : [])
+    .filter(c => c && c.log_date && isPositiveFinite(getCal(c)))
+    .map(c => ({ log_date: String(c.log_date), calories: getCal(c) }))
+    .sort((a, b) => a.log_date.localeCompare(b.log_date));
+
+  const effectiveTarget = isPositiveFinite(targetCalories) ? targetCalories : formulaTDEE;
+
+  if (validWeights.length < 2 || validCalLogs.length < 3) {
+    const projectedDelta28d = Number((((effectiveTarget - formulaTDEE) * 28) / 7700).toFixed(2));
+    const latestWeight = validWeights.length > 0 ? validWeights[validWeights.length - 1].weight_kg : null;
+    return {
+      status: "INSUFFICIENT_DATA",
+      formulaTDEE,
+      adaptiveTDEE: formulaTDEE,
+      tdeeAdjustment: 0,
+      confidencePct: 0,
+      avgDailyIntake: validCalLogs.length > 0
+        ? Math.round(validCalLogs.reduce((s, x) => s + x.calories, 0) / validCalLogs.length)
+        : 0,
+      startWeightKg: latestWeight,
+      currentWeightKg: latestWeight,
+      expectedWeightKg: latestWeight,
+      actualWeightChangeKg: 0,
+      expectedWeightChangeKg: 0,
+      projectedWeight28dKg: latestWeight !== null ? Number((latestWeight + projectedDelta28d).toFixed(2)) : null,
+      projectedDelta28dKg: projectedDelta28d,
+      note: "ต้องมีข้อมูลชั่งน้ำหนักอย่างน้อย 2 ครั้ง และบันทึกอาหารอย่างน้อย 3 วัน เพื่อคำนวณ Adaptive TDEE"
+    };
+  }
+
+  const firstWeight = validWeights[0];
+  const lastWeight = validWeights[validWeights.length - 1];
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const rawSpanDays = Math.round((new Date(lastWeight.log_date) - new Date(firstWeight.log_date)) / msPerDay);
+  const spanDays = Math.max(1, rawSpanDays || validCalLogs.length);
+
+  const avgDailyIntake = Math.round(
+    validCalLogs.reduce((sum, d) => sum + d.calories, 0) / validCalLogs.length
+  );
+
+  const actualWeightChangeKg = Number((lastWeight.weight_kg - firstWeight.weight_kg).toFixed(2));
+  const expectedWeightChangeKg = Number((((avgDailyIntake - formulaTDEE) * spanDays) / 7700).toFixed(2));
+  const expectedWeightKg = Number((firstWeight.weight_kg + expectedWeightChangeKg).toFixed(2));
+
+  // Empirical TDEE = Average Daily Intake - (Delta Weight * 7700 / Days)
+  const rawEmpiricalTDEE = avgDailyIntake - ((actualWeightChangeKg * 7700) / spanDays);
+
+  // Bayesian / EMA Blending: ถ่วงน้ำหนักความเชื่อมั่นตามจำนวนวันที่เก็บข้อมูล (สูงสุด 70% ที่ 28 วัน)
+  const confidenceWeight = Math.min(0.7, Math.max(0.15, spanDays / 28));
+  const blendedTDEE = Math.round((formulaTDEE * (1 - confidenceWeight)) + (rawEmpiricalTDEE * confidenceWeight));
+
+  // จำกัดขอบเขตความปลอดภัยไม่ให้แกว่งเกิน ±25% ของ Formula TDEE และไม่ต่ำกว่า Safe Floor
+  const minAllowedTDEE = Math.max(safeFloor, Math.round(formulaTDEE * 0.75));
+  const maxAllowedTDEE = Math.round(formulaTDEE * 1.25);
+  const adaptiveTDEE = Math.min(maxAllowedTDEE, Math.max(minAllowedTDEE, blendedTDEE));
+  const tdeeAdjustment = adaptiveTDEE - formulaTDEE;
+
+  // พยากรณ์น้ำหนักในอีก 28 วันข้างหน้า หากกินตาม Target Calories เทียบกับ Adaptive TDEE
+  const projectedDelta28dKg = Number((((effectiveTarget - adaptiveTDEE) * 28) / 7700).toFixed(2));
+  const projectedWeight28dKg = Number((lastWeight.weight_kg + projectedDelta28dKg).toFixed(2));
+
+  return {
+    status: "CALIBRATED",
+    spanDays,
+    formulaTDEE,
+    empiricalTDEE: Math.round(rawEmpiricalTDEE),
+    adaptiveTDEE,
+    tdeeAdjustment,
+    confidencePct: Math.round(confidenceWeight * 100),
+    avgDailyIntake,
+    startWeightKg: firstWeight.weight_kg,
+    currentWeightKg: lastWeight.weight_kg,
+    expectedWeightKg,
+    actualWeightChangeKg,
+    expectedWeightChangeKg,
+    projectedWeight28dKg,
+    projectedDelta28dKg,
+    note:
+      tdeeAdjustment > 0
+        ? `ระบบเผาผลาญจริงสูงกว่าสูตร +${tdeeAdjustment} kcal/วัน (Adaptive TDEE = ${adaptiveTDEE} kcal)`
+        : tdeeAdjustment < 0
+        ? `ระบบเผาผลาญจริงต่ำกว่าสูตร ${tdeeAdjustment} kcal/วัน (Adaptive TDEE = ${adaptiveTDEE} kcal)`
+        : `ระบบเผาผลาญจริงตรงกับสูตรคำนวณ (${adaptiveTDEE} kcal/วัน)`
+  };
+}
+
 module.exports = {
   calculateAsianBMI,
   calculateNutritionTargets,
   calculateAdjustedDailyTarget,
   recommendFoodCombinations,
-  validateFoodItem
+  validateFoodItem,
+  calculateAdaptiveTDEE
 };

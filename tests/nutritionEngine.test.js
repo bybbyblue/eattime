@@ -8,10 +8,14 @@ const {
   calculateNutritionTargets,
   calculateAdjustedDailyTarget,
   recommendFoodCombinations,
-  validateFoodItem
+  validateFoodItem,
+  calculateAdaptiveTDEE
 } = require('../src/nutritionEngine');
 const { initDatabase, getActiveFoodPool } = require('../src/db/database');
 const { ingestFoodItems } = require('../src/pipeline/ingestFoods');
+
+process.env.DB_PATH = ':memory:';
+const { server, hashPassword, verifyPassword } = require('../src/server');
 
 test('1. Asian BMI Criteria แยกเกณฑ์ถูกต้อง และ BMI 23-24.9 คืนตัวเลือก [maintain, light_cut] ให้ UI', () => {
   const underweight = calculateAsianBMI(53, 175);
@@ -259,7 +263,165 @@ test('13. SQLite ETL Pipeline คัดแยกข้อมูลดีเข�
   assert.equal(activePool.length, 1);
   assert.equal(activePool[0].food_id, '7ele_001');
 
-  const quarantinedRows = db.prepare('SELECT food_id, reason FROM food_quarantine_log ORDER BY food_id').all();
+  const quarantinedRows = db.prepare('SELECT batch_id, food_id, reason FROM food_quarantine_log ORDER BY food_id').all();
   assert.equal(quarantinedRows.length, 2);
   db.close();
+});
+
+test('14. Data Governance Audit Trail เก็บประวัติ food_quarantine_log แยกตาม batch_id โดยไม่ล้างประวัติเก่า', () => {
+  const db = initDatabase(':memory:');
+
+  const batch1 = [
+    { food_id: 'bad_1', name: 'ฉลากผิดรอบ 1', calories: 100, protein: 30, carbs: 30, fat: 10 }
+  ];
+  const batch2 = [
+    { food_id: 'bad_2', name: 'รอกรอกรอบ 2', calories: 0, protein: 0, carbs: 0, fat: 0 }
+  ];
+
+  ingestFoodItems(db, batch1, { batchId: 'batch_run_01' });
+  ingestFoodItems(db, batch2, { batchId: 'batch_run_02' });
+
+  const allLogs = db.prepare('SELECT batch_id, food_id FROM food_quarantine_log ORDER BY quarantine_id ASC').all();
+  assert.equal(allLogs.length, 2, 'ต้องเก็บประวัติการกักกันทั้ง 2 รอบไว้ครบถ้วน (Audit Trail)');
+  assert.equal(allLogs[0].batch_id, 'batch_run_01');
+  assert.equal(allLogs[1].batch_id, 'batch_run_02');
+  db.close();
+});
+
+test('15. Data Science: calculateAdaptiveTDEE และ SQL Window Function View (v_weekly_adherence) คำนวณถูกต้อง', () => {
+  // ทดสอบ Adaptive TDEE: กินเฉลี่ย 2500 kcal/วัน เป็นเวลา 14 วัน แต่น้ำหนักขึ้นเพียง +0.4 kg (คาดว่าควรขึ้น ~0.91 kg ถ้า TDEE=2000)
+  // แปลว่าระบบเผาผลาญจริง (Empirical TDEE) สูงกว่า 2000 kcal
+  const adaptive = calculateAdaptiveTDEE({
+    formulaTDEE: 2000,
+    targetCalories: 2400,
+    safeFloor: 1400,
+    weightLogs: [
+      { log_date: '2026-11-01', weight_kg: 50.0 },
+      { log_date: '2026-11-15', weight_kg: 50.4 }
+    ],
+    dailyCalorieLogs: [
+      { log_date: '2026-11-01', calories: 2500 },
+      { log_date: '2026-11-05', calories: 2500 },
+      { log_date: '2026-11-10', calories: 2500 },
+      { log_date: '2026-11-15', calories: 2500 }
+    ]
+  });
+
+  assert.equal(adaptive.status, 'CALIBRATED');
+  assert.ok(adaptive.adaptiveTDEE > 2000, 'Adaptive TDEE ต้องปรับเพิ่มขึ้นตามอัตราการเผาผลาญจริง');
+  assert.equal(adaptive.actualWeightChangeKg, 0.4);
+
+  // ทดสอบ SQL Window Function View (v_weekly_adherence)
+  const db = initDatabase(':memory:');
+  db.prepare(`INSERT INTO food_groups (group_id, group_description) VALUES ('g1', 'test')`).run();
+  db.prepare(`
+    INSERT INTO food_master (food_id, group_id, name, category, serving_unit, calories, protein, carbs, fat, atwater_calories, atwater_diff, verified)
+    VALUES ('f1', 'g1', 'อกไก่', 'snack_topup', '1 ชิ้น', 200, 30, 10, 4, 196, 4, 1)
+  `).run();
+  db.prepare(`
+    INSERT INTO users (user_id, phone, password_hash, display_name)
+    VALUES ('u1', '0811111111', 'hash', 'Tester')
+  `).run();
+
+  db.prepare(`INSERT INTO daily_nutrition_logs (user_id, log_date, food_id, servings, logged_calories, logged_protein) VALUES ('u1', '2026-11-10', 'f1', 10, 2000, 100)`).run();
+  db.prepare(`INSERT INTO daily_nutrition_logs (user_id, log_date, food_id, servings, logged_calories, logged_protein) VALUES ('u1', '2026-11-11', 'f1', 11, 2200, 110)`).run();
+
+  const viewRows = db.prepare(`SELECT * FROM v_weekly_adherence WHERE user_id = 'u1' ORDER BY log_date ASC`).all();
+  assert.equal(viewRows.length, 2);
+  assert.equal(viewRows[0].rolling_7d_avg_calories, 2000);
+  assert.equal(viewRows[0].prev_day_calories, null);
+  assert.equal(viewRows[1].rolling_7d_avg_calories, 2100);
+  assert.equal(viewRows[1].prev_day_calories, 2000);
+  db.close();
+});
+
+test('16. Security: Password Hashing ใช้ crypto.scrypt พร้อม Random Salt และตรวจสอบด้วย timingSafeEqual', () => {
+  const hash1 = hashPassword('secret1234');
+  const hash2 = hashPassword('secret1234');
+
+  assert.ok(hash1.startsWith('scrypt$'), 'รูปแบบ Hash ต้องขึ้นต้นด้วย scrypt$');
+  assert.notEqual(hash1, hash2, 'รหัสผ่านเดียวกันต้องได้ค่า Hash ต่างกันเพราะมี Random Salt เฉพาะตัว');
+  assert.equal(verifyPassword('secret1234', hash1), true);
+  assert.equal(verifyPassword('secret1234', hash2), true);
+  assert.equal(verifyPassword('wrongpass', hash1), false);
+});
+
+test('17. API Security Integration Test: ยืนยันตัวตนด้วย HttpOnly Cookie และป้องกันช่องโหว่ IDOR (401 / 403)', async () => {
+  const { Readable } = require('node:stream');
+  const requestHandler = server.listeners('request')[0];
+
+  function callApi(method, urlPath, { headers = {}, body = null } = {}) {
+    return new Promise((resolve, reject) => {
+      const payloadStr = body ? JSON.stringify(body) : '';
+      const req = Readable.from(payloadStr ? [Buffer.from(payloadStr, 'utf8')] : []);
+      req.method = method;
+      req.url = urlPath;
+      req.headers = { host: 'localhost:3000', ...headers };
+
+      let statusCode = 200;
+      let resHeaders = {};
+      let resBody = '';
+
+      const res = {
+        writeHead(code, hdrs = {}) {
+          statusCode = code;
+          resHeaders = {};
+          for (const [k, v] of Object.entries(hdrs)) {
+            resHeaders[k.toLowerCase()] = v;
+          }
+        },
+        end(chunk = '') {
+          resBody += chunk ? String(chunk) : '';
+          let json = null;
+          try {
+            json = JSON.parse(resBody);
+          } catch {}
+          resolve({ status: statusCode, headers: resHeaders, data: json, raw: resBody });
+        }
+      };
+
+      Promise.resolve(requestHandler(req, res)).catch(reject);
+    });
+  }
+
+  // 1. เรียก /api/dashboard และ POST /api/foods โดยไม่มี Session Cookie ต้องได้ 401 Unauthorized
+  const unauthRes = await callApi('GET', '/api/dashboard');
+  assert.equal(unauthRes.status, 401);
+
+  const unauthFoodRes = await callApi('POST', '/api/foods', {
+    body: { name: 'เมนูไม่ได้รับอนุญาต', calories: 100, protein: 10, carbs: 10, fat: 2 }
+  });
+  assert.equal(unauthFoodRes.status, 401, 'POST /api/foods ต้องบังคับยืนยันตัวตนก่อนเพิ่มอาหาร');
+
+  // 2. ล็อกอินด้วยบัญชี Demo ต้องได้รับ HttpOnly Session Cookie
+  const loginRes = await callApi('POST', '/api/auth/login', {
+    body: { phone: '0623765331', password: '1234' }
+  });
+  assert.equal(loginRes.status, 200);
+  const rawSetCookie = loginRes.headers['set-cookie'] || '';
+  assert.ok(rawSetCookie.includes('eateat_session='), 'ต้องส่งคุกกี้ eateat_session');
+  assert.ok(rawSetCookie.includes('HttpOnly'), 'คุกกี้ต้องตั้งค่า HttpOnly');
+  const cookiePair = rawSetCookie.split(';')[0];
+
+  // 3. เรียก /api/dashboard พร้อม Session Cookie ของตัวเอง ต้องได้ 200 OK พร้อมข้อมูล Adaptive TDEE ที่ CALIBRATED แล้ว
+  const dashRes = await callApi('GET', '/api/dashboard', {
+    headers: { cookie: cookiePair }
+  });
+  assert.equal(dashRes.status, 200);
+  assert.equal(dashRes.data.user.user_id, 'user_demo');
+  assert.ok(dashRes.data.adaptiveTdee, 'ต้องมีข้อมูล Adaptive TDEE ใน Dashboard API');
+  assert.equal(dashRes.data.adaptiveTdee.status, 'CALIBRATED', 'ข้อมูล Demo 14 วันต้องคำนวณ Adaptive TDEE ได้สถานะ CALIBRATED');
+  assert.ok(dashRes.data.analytics4Weeks, 'ต้องมีข้อมูล 4-Week Analytics ใน Dashboard API');
+
+  // 4. ทดสอบป้องกัน IDOR: พยายามขอดูหรือแก้ไขข้อมูลของ userId อื่น ต้องถูกบล็อกด้วย 403 Forbidden
+  const idorGetRes = await callApi('GET', '/api/dashboard?userId=user_someone_else', {
+    headers: { cookie: cookiePair }
+  });
+  assert.equal(idorGetRes.status, 403, 'ต้องบล็อกการสวมรอยดูข้อมูลคนอื่น (IDOR) ด้วย 403 Forbidden');
+
+  const idorPutRes = await callApi('PUT', '/api/users/user_someone_else', {
+    headers: { cookie: cookiePair },
+    body: { age: 25, weight_kg: 60, height_cm: 170 }
+  });
+  assert.equal(idorPutRes.status, 403, 'ต้องบล็อกการแก้ไขโปรไฟล์คนอื่น (IDOR) ด้วย 403 Forbidden');
 });

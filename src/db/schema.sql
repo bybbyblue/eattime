@@ -33,9 +33,10 @@ CREATE TABLE IF NOT EXISTS food_master (
     FOREIGN KEY (group_id) REFERENCES food_groups(group_id)
 );
 
--- 3. ตาราง Data Governance / Quarantine: เก็บรายการที่ไม่ผ่านเกณฑ์ Atwater หรือข้อมูลยังไม่ครบ
+-- 3. ตาราง Data Governance / Quarantine: เก็บประวัติรายการที่ไม่ผ่านเกณฑ์ Atwater แยกตาม batch_id (Audit Trail)
 CREATE TABLE IF NOT EXISTS food_quarantine_log (
     quarantine_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL DEFAULT 'batch_initial',
     food_id TEXT NOT NULL,
     name TEXT NOT NULL,
     labeled_calories REAL,
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS food_quarantine_log (
     logged_at TEXT DEFAULT (datetime('now'))
 );
 
--- 4. ตาราง Master Data ผู้ใช้งาน: เก็บข้อมูล Account (1 เบอร์โทรศัพท์ต่อ 1 แอคเคาท์ + รหัสผ่าน)
+-- 4. ตาราง Master Data ผู้ใช้งาน: เก็บข้อมูล Account (1 เบอร์โทรศัพท์ต่อ 1 แอคเคาท์ + รหัสผ่านเข้ารหัส scrypt พร้อม salt)
 CREATE TABLE IF NOT EXISTS users (
     user_id TEXT PRIMARY KEY,
     phone TEXT NOT NULL UNIQUE,
@@ -63,7 +64,16 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TEXT DEFAULT (datetime('now'))
 );
 
--- 5. ตาราง Transaction Data: บันทึกการบริโภครายวัน (สำหรับคำนวณ Weekly Rolling Budget)
+-- 5. ตาราง Security Session Tokens: เก็บ HttpOnly Session Token สำหรับยืนยันตัวตนและป้องกัน IDOR
+CREATE TABLE IF NOT EXISTS user_sessions (
+    session_token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- 6. ตาราง Transaction Data: บันทึกการบริโภครายวัน (พร้อม Foreign Key เชื่อม users และ food_master)
 CREATE TABLE IF NOT EXISTS daily_nutrition_logs (
     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
@@ -73,10 +83,23 @@ CREATE TABLE IF NOT EXISTS daily_nutrition_logs (
     logged_calories REAL NOT NULL,
     logged_protein REAL NOT NULL,
     created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (food_id) REFERENCES food_master(food_id)
 );
 
--- 5. Analytical View: สรุปคุณภาพข้อมูลอาหารตามหมวดหมู่ (สำหรับเชื่อมต่อ Power BI / Dashboard)
+-- 7. ตาราง Time-Series Transaction Data: บันทึกน้ำหนักตัวรายวัน (สำหรับคำนวณ Adaptive TDEE & Weight Forecast)
+CREATE TABLE IF NOT EXISTS weight_logs (
+    weight_log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    log_date TEXT NOT NULL, -- YYYY-MM-DD
+    weight_kg REAL NOT NULL CHECK (weight_kg > 0),
+    note TEXT,
+    created_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(user_id, log_date),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- 8. Analytical View 1: สรุปคุณภาพข้อมูลอาหารตามหมวดหมู่ (สำหรับเชื่อมต่อ Power BI / Dashboard)
 CREATE VIEW IF NOT EXISTS v_food_governance_summary AS
 SELECT
     category,
@@ -86,3 +109,47 @@ SELECT
     ROUND(AVG(atwater_diff), 2) AS avg_atwater_deviation_kcal
 FROM food_master
 GROUP BY category;
+
+-- 9. Analytical View 2: วิเคราะห์แนวโน้มการกินและ Rolling 7-Day Moving Average ด้วย SQL Window Functions
+CREATE VIEW IF NOT EXISTS v_weekly_adherence AS
+WITH daily_agg AS (
+    SELECT
+        l.user_id,
+        l.log_date,
+        COUNT(*) AS item_count,
+        ROUND(SUM(l.logged_calories), 1) AS daily_calories,
+        ROUND(SUM(l.logged_protein), 1) AS daily_protein
+    FROM daily_nutrition_logs l
+    GROUP BY l.user_id, l.log_date
+)
+SELECT
+    d.user_id,
+    d.log_date,
+    d.item_count,
+    d.daily_calories,
+    d.daily_protein,
+    ROUND(
+        AVG(d.daily_calories) OVER (
+            PARTITION BY d.user_id
+            ORDER BY d.log_date
+            ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+        ),
+        1
+    ) AS rolling_7d_avg_calories,
+    ROUND(
+        AVG(d.daily_protein) OVER (
+            PARTITION BY d.user_id
+            ORDER BY d.log_date
+            ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+        ),
+        1
+    ) AS rolling_7d_avg_protein,
+    LAG(d.daily_calories, 1) OVER (
+        PARTITION BY d.user_id
+        ORDER BY d.log_date
+    ) AS prev_day_calories,
+    ROW_NUMBER() OVER (
+        PARTITION BY d.user_id
+        ORDER BY d.log_date DESC
+    ) AS recency_rank
+FROM daily_agg d;

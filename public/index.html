@@ -492,6 +492,107 @@
           </div>
         </div>
 
+        <!-- ========================================================== -->
+        <!-- ส่วน Data Science & Analytics: Adaptive TDEE + 4-Week Adherence + SQL Window Function -->
+        <!-- ========================================================== -->
+        <div class="two-col-layout" style="margin-bottom: 22px;">
+          <!-- การ์ด 1: Adaptive TDEE & Weight Prediction + ฟอร์มบันทึกน้ำหนัก -->
+          <div class="cute-card">
+            <div class="card-title-row">
+              <div>
+                <h3>⚖️ Adaptive TDEE &amp; พยากรณ์น้ำหนัก (Empirical Energy Balance)</h3>
+                <p class="sub-hint">เทียบน้ำหนักที่คาดจากสมดุลแคลอรี (7,700 kcal ≈ 1 kg) กับน้ำหนักจริง เพื่อปรับค่า TDEE เฉพาะบุคคล</p>
+              </div>
+              <span class="cute-badge" id="adaptiveStatusBadge">Calibrated</span>
+            </div>
+
+            <div class="weekly-summary-cards" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 14px;">
+              <div class="mini-stat-card">
+                <span>📐 Formula TDEE</span>
+                <strong id="dsFormulaTdee">- kcal</strong>
+                <small>จากสมการ Mifflin-St Jeor</small>
+              </div>
+              <div class="mini-stat-card featured-stat">
+                <span>🧠 Adaptive TDEE</span>
+                <strong id="dsAdaptiveTdee">- kcal</strong>
+                <small id="dsAdaptiveDiffSub">ปรับตามการเผาผลาญจริง</small>
+              </div>
+              <div class="mini-stat-card">
+                <span>🔮 พยากรณ์ใน 4 สัปดาห์</span>
+                <strong id="dsProjectedWeight">- kg</strong>
+                <small id="dsExpectedVsActualSub">น้ำหนักจริง vs คาดการณ์</small>
+              </div>
+            </div>
+
+            <p id="dsAdaptiveNote" class="sub-hint" style="margin-bottom: 14px; font-weight: 600; color: #B54861;"></p>
+
+            <form id="weightLogForm" class="log-submit-row" style="margin-bottom: 12px;">
+              <div class="input-group" style="flex: 1;">
+                <label for="weightCheckinInput">⚖️ บันทึกน้ำหนักวันนี้ (kg)</label>
+                <input type="number" id="weightCheckinInput" min="25" max="250" step="0.1" placeholder="เช่น 48.8" required />
+              </div>
+              <div class="input-group" style="flex: 1.4;">
+                <label for="weightNoteInput">บันทึกเพิ่มเติม</label>
+                <input type="text" id="weightNoteInput" placeholder="เช่น ชั่งหลังตื่นนอนตอนเช้า" />
+              </div>
+              <button type="submit" class="btn-cute btn-pink" style="align-self: flex-end;">
+                + บันทึกน้ำหนัก &amp; คำนวณ TDEE
+              </button>
+            </form>
+
+            <div class="table-wrap">
+              <table class="cute-table">
+                <thead>
+                  <tr>
+                    <th>วันที่ชั่งน้ำหนัก</th>
+                    <th>น้ำหนักจริง (kg)</th>
+                    <th>หมายเหตุ</th>
+                  </tr>
+                </thead>
+                <tbody id="weightHistoryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- การ์ด 2: 4-Week Adherence Rate & SQL Window Function View (v_weekly_adherence) -->
+          <div class="cute-card">
+            <div class="card-title-row">
+              <div>
+                <h3>📈 4-Week Adherence &amp; SQL Window Function View</h3>
+                <p class="sub-hint">อัตราการทำถึงเป้าหมายในรอบ 28 วัน และค่าเฉลี่ยเคลื่อนที่ 7 วัน (<code>v_weekly_adherence</code>)</p>
+              </div>
+            </div>
+
+            <div class="weekly-summary-cards" style="grid-template-columns: repeat(2, 1fr); margin-bottom: 14px;">
+              <div class="mini-stat-card featured-stat">
+                <span>🎯 Calorie Adherence (4 สัปดาห์)</span>
+                <strong id="dsCalAdherencePct">0%</strong>
+                <small id="dsCalAdherenceSub">ทำถึงเป้า 0 / 0 วัน</small>
+              </div>
+              <div class="mini-stat-card">
+                <span>🥚 Protein Adherence (4 สัปดาห์)</span>
+                <strong id="dsProAdherencePct">0%</strong>
+                <small id="dsProAdherenceSub">โปรตีนถึงเป้า 0 / 0 วัน</small>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height: 290px; overflow-y: auto;">
+              <table class="cute-table">
+                <thead>
+                  <tr>
+                    <th>วันที่</th>
+                    <th>แคลอรีรายวัน</th>
+                    <th>Rolling 7D Avg (Window AVG)</th>
+                    <th>เทียบวันก่อนหน้า (Window LAG)</th>
+                    <th>Rolling 7D โปรตีน</th>
+                  </tr>
+                </thead>
+                <tbody id="windowAdherenceTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- ส่วน "สัปดาห์นี้ควรทานสารอาหารอะไรเพิ่มเติม?" อยู่ด้านล่างสุดของหน้า -->
         <div class="cute-card bottom-nutrient-section">
           <div class="card-title-row">

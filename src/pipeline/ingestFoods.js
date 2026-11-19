@@ -1,19 +1,33 @@
 // src/pipeline/ingestFoods.js
-// สคริปต์ ETL Pipeline: อ่านข้อมูลจาก JSON -> ตรวจสอบ Atwater Sanity Check -> แยกเก็บลง food_master หรือ food_quarantine_log
+// สคริปต์ ETL Pipeline: อ่านข้อมูลจาก JSON -> ตรวจสอบ Atwater Sanity Check -> แยกเก็บลง food_master หรือ food_quarantine_log (พร้อม batch_id Audit Trail)
 
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { initDatabase, DEFAULT_DB_PATH } = require("../db/database");
 const { validateFoodItem } = require("../nutritionEngine");
 
 const DEFAULT_SEED_PATH = path.join(__dirname, "../../data/seedFoods.json");
 
 /**
- * รันกระบวนการนำเข้าข้อมูลอาหารพร้อมระบบคัดกรองคุณภาพข้อมูล (Data Quality Gate)
+ * ตรวจสอบว่าตาราง food_quarantine_log มีคอลัมน์ batch_id แล้วหรือไม่ (สำหรับอัปเกรด DB เดิมโดยไม่ทำข้อมูลหาย)
  */
-function ingestFoodItems(db, foodItems) {
-  // ล้างบันทึก Quarantine รอบก่อนหน้าเพื่อสรุปผลของ Batch ปัจจุบันอย่างแม่นยำ
-  db.exec("DELETE FROM food_quarantine_log");
+function ensureQuarantineBatchColumn(db) {
+  const cols = db.prepare("PRAGMA table_info(food_quarantine_log)").all();
+  if (!cols.some(c => c.name === "batch_id")) {
+    db.exec("ALTER TABLE food_quarantine_log ADD COLUMN batch_id TEXT NOT NULL DEFAULT 'batch_legacy'");
+  }
+}
+
+/**
+ * รันกระบวนการนำเข้าข้อมูลอาหารพร้อมระบบคัดกรองคุณภาพข้อมูล (Data Quality Gate)
+ * เก็บประวัติการกักกันแยกตาม batch_id เพื่อรักษา Audit Trail ตามหลัก Data Governance
+ */
+function ingestFoodItems(db, foodItems, { batchId } = {}) {
+  ensureQuarantineBatchColumn(db);
+
+  const currentBatchId =
+    batchId || `batch_${new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14)}_${crypto.randomBytes(2).toString("hex")}`;
 
   const insertGroupStmt = db.prepare(`
     INSERT INTO food_groups (group_id, group_description)
@@ -49,11 +63,12 @@ function ingestFoodItems(db, foodItems) {
 
   const insertQuarantineStmt = db.prepare(`
     INSERT INTO food_quarantine_log (
-      food_id, name, labeled_calories, atwater_calories, diff_calories, reason, raw_payload_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      batch_id, food_id, name, labeled_calories, atwater_calories, diff_calories, reason, raw_payload_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const report = {
+    batchId: currentBatchId,
     totalProcessed: foodItems.length,
     loadedToMaster: 0,
     quarantined: 0,
@@ -88,6 +103,7 @@ function ingestFoodItems(db, foodItems) {
       report.loadedToMaster++;
     } else {
       insertQuarantineStmt.run(
+        currentBatchId,
         item.food_id || "UNKNOWN_ID",
         item.name || "UNKNOWN_NAME",
         item.calories,
@@ -98,6 +114,7 @@ function ingestFoodItems(db, foodItems) {
       );
       report.quarantined++;
       report.quarantinedItems.push({
+        batch_id: currentBatchId,
         food_id: item.food_id,
         name: item.name,
         reason: validation.warning
@@ -116,14 +133,15 @@ if (require.main === module) {
   const summary = ingestFoodItems(db, foodItems);
   console.log("=== SQLite Data Quality Gate (ETL Report) ===");
   console.log(`Database File     : ${DEFAULT_DB_PATH}`);
+  console.log(`Batch ID          : ${summary.batchId}`);
   console.log(`Total Processed   : ${summary.totalProcessed}`);
   console.log(`Loaded to Master  : ${summary.loadedToMaster}`);
   console.log(`Moved to Quarantine: ${summary.quarantined}`);
 
   if (summary.quarantinedItems.length > 0) {
-    console.log("\n--- รายการที่ถูกกักกัน (Quarantined Items) ---");
+    console.log("\n--- รายการที่ถูกกักกันในรอบนี้ (Quarantined Items) ---");
     for (const q of summary.quarantinedItems) {
-      console.log(`- [${q.food_id}] ${q.name}: ${q.reason}`);
+      console.log(`- [${q.batch_id}] [${q.food_id}] ${q.name}: ${q.reason}`);
     }
   }
   db.close();
